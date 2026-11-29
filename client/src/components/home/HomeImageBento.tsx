@@ -67,37 +67,37 @@ interface BentoItem {
  */
 const SHOWCASE_IMAGES: BentoItem[] = [
   {
-    id: "360-camera",
+    id: "action-pocket-cameras",
     src: image360Camera,
-    // [RECOMMENDED IMAGE DIMENSIONS]: 1200 x 800 px | Aspect Ratio: 3:2 Landscape (Hero Item, spans 8 cols on desktop)
-    alt: "Compact 360-degree action cameras",
-    eyebrow: "Immersive capture",
-    badge: "Flagship Gear",
-    title: "Every angle. One frame.",
+    // Recommended: 1200 x 800 px | Aspect Ratio: 3:2 Landscape
+    alt: "Action cameras and compact pocket cameras",
+    eyebrow: "Action & Pocket Cameras",
+    badge: "Creator Essentials",
+    title: "Capture every adventure.",
     description:
-      "Spherical 8K video recording with automatic horizon lock and invisible stitching.",
+      "Compact action and pocket cameras built for immersive adventures, smooth footage, and effortless everyday creativity.",
     specs: [
-      "Dual 1-Inch Sensors",
-      "FlowState Stabilization",
-      "AI Subject Lock",
+      "4K / 8K Recording",
+      "Advanced Stabilization",
+      "Compact & Portable",
     ],
-    href: "/shop?search=360%20camera",
+    href: "/shop?search=action%20camera",
     position: "object-center",
     layout: "col-span-1 sm:col-span-2 lg:col-span-8 lg:row-span-1",
     isHero: true,
   },
   {
-    id: "compact-drone",
+    id: "full-frame-mirrorless",
     src: imageCompactDrone,
-    // [RECOMMENDED IMAGE DIMENSIONS]: 600 x 800 px | Aspect Ratio: 3:4 Portrait (Spans 4 cols on desktop)
-    alt: "Compact camera drone on a sculpted white surface",
-    eyebrow: "Next-gen flight",
-    badge: "Sub-249g",
-    title: "Made to explore",
+    // [RECOMMENDED IMAGE DIMENSIONS]: 600 x 800 px | Aspect Ratio: 3:4 Portrait
+    alt: "Premium Sony Alpha and Canon EOS full-frame mirrorless cameras",
+    eyebrow: "Professional photography",
+    badge: "Full-Frame",
+    title: "Capture every detail",
     description:
-      "Omnidirectional obstacle sensing with crystal-clear 4K HDR dynamic range.",
-    specs: ["4K/60fps HDR", "34-min Flight"],
-    href: "/shop?search=drone",
+      "Explore professional full-frame mirrorless cameras from Sony Alpha and Canon EOS, built for exceptional photography and cinematic video.",
+    specs: ["Full-Frame Sensors", "Professional Imaging"],
+    href: "/shop?categoryId=YOUR_CATEGORY_ID&categorySlug=mirrorless-fullframe-cameras",
     position: "object-center",
     layout: "col-span-1 sm:col-span-1 lg:col-span-4 lg:row-span-1",
   },
@@ -117,9 +117,25 @@ const SHOWCASE_IMAGES: BentoItem[] = [
     layout: "col-span-1 sm:col-span-1 lg:col-span-4 lg:row-span-1",
   },
   {
+    id: "camera-lenses",
+    src: imageCameraDrones,
+    // [RECOMMENDED IMAGE DIMENSIONS]: 600 x 800 px | Aspect Ratio: 3:4 Portrait
+    alt: "Premium Sony and Canon professional camera lenses",
+    eyebrow: "Professional optics",
+    badge: "Pro Series",
+    title: "See beyond limits",
+    description:
+      "Discover premium Sony G Master, Canon RF and professional cinema lenses engineered for exceptional image quality.",
+    specs: ["Sony E-Mount", "Canon RF & EF"],
+    href: "/shop?categoryId=YOUR_CATEGORY_ID&categorySlug=camera-lenses",
+    position: "object-center",
+    layout: "col-span-1 sm:col-span-2 lg:col-span-4 lg:row-span-1",
+  },
+
+  {
     id: "mobile-gimbal",
     src: imageMobileGimbal,
-    // [RECOMMENDED IMAGE DIMENSIONS]: 600 x 800 px | Aspect Ratio: 3:4 Portrait (Spans 4 cols on desktop)
+    // [RECOMMENDED IMAGE DIMENSIONS]: 600 x 800 px | Aspect Ratio: 3:4 Portrait
     alt: "Smartphone filming gimbals arranged on a light studio background",
     eyebrow: "Mobile filmmaking",
     badge: "Stabilization",
@@ -130,21 +146,6 @@ const SHOWCASE_IMAGES: BentoItem[] = [
     href: "/shop?search=gimbal",
     position: "object-center",
     layout: "col-span-1 sm:col-span-1 lg:col-span-4 lg:row-span-1",
-  },
-  {
-    id: "camera-drones",
-    src: imageCameraDrones,
-    // [RECOMMENDED IMAGE DIMENSIONS]: 600 x 800 px | Aspect Ratio: 3:4 Portrait (Spans 4 cols on desktop)
-    alt: "Two folded camera drones displayed on geometric platforms",
-    eyebrow: "Aerial imaging",
-    badge: "Pro Series",
-    title: "Ready for the sky",
-    description:
-      "Multi-focal camera arrays featuring telephoto zoom and extended flight endurance.",
-    specs: ["Triple-Lens Array", "46-min Flight"],
-    href: "/shop?search=camera%20drone",
-    position: "object-[center_62%]",
-    layout: "col-span-1 sm:col-span-2 lg:col-span-4 lg:row-span-1",
   },
 ];
 
