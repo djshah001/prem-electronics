@@ -11,7 +11,6 @@ import {
   Check,
   Loader2,
   RotateCcw,
-  ArrowUp,
   LayoutGrid,
   Grid2x2,
   FolderTree,
@@ -854,7 +853,6 @@ export default function Shop() {
   const [isBestSeller, setIsBestSeller] = useState(false);
   const [mobileFilters, setMobileFilters] = useState(false);
   const [gridCols, setGridCols] = useState<2 | 3>(3);
-  const [showScrollTop, setShowScrollTop] = useState(false);
 
   const debouncedSearch = useDebounce(search, 450);
   const debouncedMinPrice = useDebounce(minPrice, 350);
@@ -962,13 +960,6 @@ export default function Shop() {
     observer.observe(el);
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-  // Back-to-top button visibility
-  useEffect(() => {
-    const onScroll = () => setShowScrollTop(window.scrollY > 550);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
 
   // Lock body scroll & handle Escape when mobile filter drawer is open
   useEffect(() => {
@@ -1796,25 +1787,6 @@ export default function Shop() {
           )}
         </div>
       </div>
-
-      {/* Floating Back to Top Button */}
-      <AnimatePresence>
-        {showScrollTop && (
-          <motion.button
-            type="button"
-            initial={{ opacity: 0, scale: 0.8, y: 16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8, y: 16 }}
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.94 }}
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            aria-label="Back to top"
-            className="fixed bottom-6 right-6 z-40 p-3 rounded-full bg-card/90 backdrop-blur-xl border border-border shadow-lg text-foreground hover:text-primary hover:border-primary/50 transition-colors"
-          >
-            <ArrowUp className="w-4 h-4" />
-          </motion.button>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

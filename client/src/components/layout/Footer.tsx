@@ -231,7 +231,7 @@ export const Footer = () => {
                   </svg>
                 </a>
                 <a
-                  href="https://instagram.com/"
+                  href="https://www.instagram.com/prem_electronics_vadodara"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Instagram"
@@ -254,7 +254,7 @@ export const Footer = () => {
                   </svg>
                 </a>
                 <a
-                  href="https://facebook.com/"
+                  href="https://www.facebook.com/premelectronicsbaroda/"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Facebook"
