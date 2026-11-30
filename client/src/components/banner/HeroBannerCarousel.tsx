@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Autoplay from "embla-carousel-autoplay";
-import { Pause, Play, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useReducedMotion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { useHeroBanners } from "../../hooks/useHeroBanners";
@@ -84,16 +84,28 @@ export function HeroBannerCarousel() {
   const reduceMotion = Boolean(useReducedMotion());
   const [api, setApi] = useState<CarouselApi>();
   const [selected, setSelected] = useState(0);
-  const [userPaused, setUserPaused] = useState(false);
-  const [reducedMotionPlayRequested, setReducedMotionPlayRequested] =
-    useState(false);
-  const [hoverPaused, setHoverPaused] = useState(false);
+  const [isLeftHovered, setIsLeftHovered] = useState(false);
+  const [isRightHovered, setIsRightHovered] = useState(false);
   const [focusPaused, setFocusPaused] = useState(false);
   const [pageHidden, setPageHidden] = useState(() => document.hidden);
   const [offscreen, setOffscreen] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const selectedId = useRef<string | null>(null);
   const rootRef = useRef<HTMLElement>(null);
+
+  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    // Side hover zones: outer 25% of the banner (bounded between 80px and 360px)
+    const threshold = Math.min(360, Math.max(80, rect.width * 0.25));
+    setIsLeftHovered(x <= threshold);
+    setIsRightHovered(x >= rect.width - threshold);
+  }, []);
+
+  const handleMouseLeave = useCallback(() => {
+    setIsLeftHovered(false);
+    setIsRightHovered(false);
+  }, []);
   const autoplay = useMemo(
     () =>
       Autoplay({
@@ -111,14 +123,10 @@ export function HeroBannerCarousel() {
   const shouldPlay =
     multiple &&
     settings.autoplayEnabled &&
-    (!reduceMotion || reducedMotionPlayRequested) &&
-    !userPaused &&
-    !hoverPaused &&
+    !reduceMotion &&
     !focusPaused &&
     !pageHidden &&
     !offscreen;
-  const pausedForControl =
-    userPaused || (reduceMotion && !reducedMotionPlayRequested);
 
   useEffect(() => {
     const onVisibility = () => setPageHidden(document.hidden);
@@ -221,7 +229,9 @@ export function HeroBannerCarousel() {
     <section
       ref={rootRef}
       aria-label="Featured promotions"
-      className="w-full overflow-hidden"
+      className="relative w-full overflow-hidden"
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
       onFocusCapture={() => setFocusPaused(true)}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null))
@@ -277,7 +287,14 @@ export function HeroBannerCarousel() {
                   api.plugins().autoplay?.reset();
                 }
               }}
-              className="left-3 top-1/2 -translate-y-1/2 sm:left-5"
+              onMouseEnter={() => setIsLeftHovered(true)}
+              className={cn(
+                "left-3 top-1/2 -translate-y-1/2 sm:left-5 z-20 transition-all duration-300",
+                isLeftHovered
+                  ? "opacity-100 pointer-events-auto translate-x-0"
+                  : "opacity-0 pointer-events-none -translate-x-2",
+                "focus-visible:opacity-100 focus-visible:pointer-events-auto"
+              )}
             />
             <CarouselNext
               onClick={() => {
@@ -286,14 +303,19 @@ export function HeroBannerCarousel() {
                   api.plugins().autoplay?.reset();
                 }
               }}
-              className="right-3 top-1/2 -translate-y-1/2 sm:right-5"
+              onMouseEnter={() => setIsRightHovered(true)}
+              className={cn(
+                "right-3 top-1/2 -translate-y-1/2 sm:right-5 z-20 transition-all duration-300",
+                isRightHovered
+                  ? "opacity-100 pointer-events-auto translate-x-0"
+                  : "opacity-0 pointer-events-none translate-x-2",
+                "focus-visible:opacity-100 focus-visible:pointer-events-auto"
+              )}
             />
           </>
         )}
         <div
-          onMouseEnter={() => setHoverPaused(true)}
-          onMouseLeave={() => setHoverPaused(false)}
-          className="absolute bottom-3 left-1/2 flex min-h-11 -translate-x-1/2 items-center gap-2 rounded-full border border-white/25 bg-black/45 px-3 backdrop-blur sm:bottom-5 z-20"
+          className="absolute bottom-3 left-1/2 flex min-h-11 -translate-x-1/2 items-center gap-2 rounded-full border border-white/25 bg-black/45 px-3.5 backdrop-blur sm:bottom-5 z-20"
         >
           {settings.showIndicators &&
             banners.map((banner, index) => (
@@ -311,32 +333,6 @@ export function HeroBannerCarousel() {
                 )}
               />
             ))}
-          {settings.autoplayEnabled && (
-            <button
-              type="button"
-              onClick={() => {
-                if (pausedForControl) {
-                  setUserPaused(false);
-                  if (reduceMotion) setReducedMotionPlayRequested(true);
-                } else {
-                  setUserPaused(true);
-                  if (reduceMotion) setReducedMotionPlayRequested(false);
-                }
-              }}
-              aria-label={
-                pausedForControl
-                  ? "Play banner slideshow"
-                  : "Pause banner slideshow"
-              }
-              className="ml-1 grid h-8 w-8 place-items-center rounded-full text-white hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            >
-              {pausedForControl ? (
-                <Play className="h-4 w-4" />
-              ) : (
-                <Pause className="h-4 w-4" />
-              )}
-            </button>
-          )}
         </div>
       </Carousel>
       <p className="sr-only" aria-live="polite" aria-atomic="true">
