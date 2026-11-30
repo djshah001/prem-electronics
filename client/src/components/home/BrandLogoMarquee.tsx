@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useState, type SyntheticEvent } from "react";
 import { Link } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { ShieldCheck } from "lucide-react";
@@ -15,6 +15,8 @@ export interface BrandInfo {
   darkLogoSrc?: string;
   /** Set true for pure-black monochrome wordmarks so they invert cleanly in dark mode */
   invertInDark?: boolean;
+  /** Set true for white/light wordmarks so they darken cleanly in light mode */
+  invertInLight?: boolean;
   /** Optional optical height override for tall/compact marks */
   logoClassName?: string;
 }
@@ -208,6 +210,41 @@ export const BRANDS: BrandInfo[] = [
   },
 ];
 
+const whiteLogoCache = new Map<string, boolean>();
+
+function isWhiteLogoImage(img: HTMLImageElement): boolean {
+  try {
+    if (!img.naturalWidth || !img.naturalHeight) return false;
+
+    const canvas = document.createElement("canvas");
+    const width = 64;
+    const height = 32;
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return false;
+
+    ctx.drawImage(img, 0, 0, width, height);
+    const { data } = ctx.getImageData(0, 0, width, height);
+
+    let opaquePixels = 0;
+    let whitePixels = 0;
+
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 40) continue;
+      opaquePixels++;
+      if (data[i] > 215 && data[i + 1] > 215 && data[i + 2] > 215) {
+        whitePixels++;
+      }
+    }
+
+    return opaquePixels > 0 && whitePixels / opaquePixels >= 0.75;
+  } catch {
+    return false;
+  }
+}
+
 interface BrandLogoItemProps {
   brand: BrandInfo;
   isDuplicate?: boolean;
@@ -219,11 +256,33 @@ const BrandLogoItem = memo(function BrandLogoItem({
 }: BrandLogoItemProps) {
   const reduceMotion = Boolean(useReducedMotion());
   const [imgError, setImgError] = useState(false);
+  const [detectedWhite, setDetectedWhite] = useState(
+    () => whiteLogoCache.get(brand.logoSrc) ?? false,
+  );
+
+  const handleImgLoad = (e: SyntheticEvent<HTMLImageElement>) => {
+    if (brand.invertInLight !== undefined || brand.darkLogoSrc) return;
+
+    const cached = whiteLogoCache.get(brand.logoSrc);
+    if (cached !== undefined) {
+      setDetectedWhite(cached);
+      return;
+    }
+
+    const result = isWhiteLogoImage(e.currentTarget);
+    whiteLogoCache.set(brand.logoSrc, result);
+    setDetectedWhite(result);
+  };
+
+  const isWhiteAsset = brand.invertInLight ?? detectedWhite;
 
   const imgClasses = cn(
     "h-auto max-h-6 sm:max-h-7 w-auto max-w-[110px] sm:max-w-[130px] object-contain select-none transition-all duration-300",
     brand.logoClassName,
-    brand.invertInDark && !brand.darkLogoSrc && "dark:invert",
+    !brand.darkLogoSrc &&
+      (isWhiteAsset
+        ? "brightness-0 dark:brightness-100"
+        : brand.invertInDark && "dark:invert"),
   );
 
   return (
@@ -287,6 +346,7 @@ const BrandLogoItem = memo(function BrandLogoItem({
                 loading="lazy"
                 decoding="async"
                 draggable={false}
+                onLoad={handleImgLoad}
                 onError={() => setImgError(true)}
                 className={imgClasses}
               />
