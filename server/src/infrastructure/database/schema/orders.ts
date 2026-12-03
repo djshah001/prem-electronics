@@ -98,6 +98,7 @@ export const orders = pgTable("orders", {
   id: uuid("id").primaryKey().defaultRandom(),
   orderNumber: varchar("order_number", { length: 20 }).notNull().unique(),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  customerEmail: varchar("customer_email", { length: 255 }),
   status: orderStatusEnum("status").default("pending").notNull(),
   paymentStatus: paymentStatusEnum("payment_status")
     .default("pending")

@@ -46,16 +46,21 @@ import { createAdminNotification } from "../notifications/notifications.service.
 import { emailMasterService } from "../communications/email.service.js";
 import { messageService } from "../communications/message.service.js";
 import { authRepository } from "./auth.repository.js";
+import { hashPassword, verifyPassword } from "./password.js";
 import type {
-  OnboardingInput,
+  ForgotPasswordResetInput,
+  LoginInput,
   OtpVerifyInput,
   PhoneChangeCompleteInput,
+  SignupOtpRequestInput,
+  SignupVerifyInput,
 } from "./auth.schema.js";
 
 type PublicAudience = "customer" | "admin";
 type ChallengePurpose =
-  | "customer_login"
-  | "admin_login"
+  | "customer_signup"
+  | "customer_password_reset"
+  | "admin_password_reset"
   | "phone_change_current"
   | "phone_change_new";
 type RequestContext = { ip: string; userAgent: string };
@@ -541,269 +546,201 @@ const verifyProvider = async (
   }
 };
 
-const finalizePublicVerification = async (
-  challenge: OtpChallenge,
-  audience: PublicAudience,
+const resendChallengeOtp = async (
+  challengeId: string,
+  purpose: ChallengePurpose,
+  binding: string,
+  context: RequestContext,
 ) => {
-  const continuationToken = randomToken();
-  const material = newSessionMaterial();
-  const result = await db.transaction(async (tx) => {
-    const [locked] = await tx
+  const challenge = await db.transaction(async (tx) => {
+    const [row] = await tx
       .select()
       .from(otpChallenges)
-      .where(eq(otpChallenges.id, challenge.id))
+      .where(eq(otpChallenges.id, challengeId))
       .for("update")
       .limit(1);
     if (
-      !locked ||
-      locked.status !== "verifying" ||
-      locked.expiresAt <= new Date()
+      !row ||
+      row.purpose !== purpose ||
+      row.bindingHash !== hashValue(binding) ||
+      row.status !== "sent" ||
+      !row.providerRequestRef
     )
+      fail("OTP session is invalid or expired.", 401, "session_expired");
+    if (row.expiresAt <= new Date())
+      fail("OTP has expired. Request a new code.", 410, "expired");
+    if (row.resendCount >= env.OTP_MAX_RESENDS)
       fail(
-        "OTP session could not be finalized. Request a new code.",
-        409,
-        "invalid_state",
+        "Maximum resend limit reached. Request a new code later.",
+        429,
+        "too_many_resends",
       );
-    const [user] = await tx
-      .select()
-      .from(users)
-      .where(eq(users.authPhoneE164, locked.canonicalPhone))
-      .limit(1);
-
-    if (!user) {
-      if (audience === "admin") {
-        await tx
-          .update(otpChallenges)
-          .set({
-            status: "consumed",
-            consumedAt: new Date(),
-            updatedAt: new Date(),
-          })
-          .where(eq(otpChallenges.id, locked.id));
-        throw new UnauthorizedError(
-          "This mobile number is not eligible for administrator access.",
-        );
-      }
-      await tx
-        .update(otpChallenges)
-        .set({
-          status: "verified",
-          verifiedAt: new Date(),
-          continuationHash: hashValue(continuationToken),
-          processingLeaseUntil: null,
-          updatedAt: new Date(),
-        })
-        .where(eq(otpChallenges.id, locked.id));
-      return {
-        onboardingRequired: true as const,
-        onboardingToken: continuationToken,
-        maskedDestination: maskPhone(locked.canonicalPhone),
-      };
-    }
-
-    if (user.isBlocked || !user.isVerified || !user.phoneVerifiedAt) {
-      await tx
-        .update(otpChallenges)
-        .set({
-          status: "consumed",
-          consumedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(otpChallenges.id, locked.id));
-      throw new ForbiddenError("This account is not eligible to sign in.");
-    }
-    if ((audience === "admin") !== isPrivileged(user)) {
-      await tx
-        .update(otpChallenges)
-        .set({
-          status: "consumed",
-          consumedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(otpChallenges.id, locked.id));
-      throw new ForbiddenError(
-        audience === "customer"
-          ? "Use the administrator sign-in page for this account."
-          : "This account is not eligible for administrator access.",
+    if (row.resendAvailableAt > new Date())
+      fail(
+        "Please wait before requesting another OTP.",
+        429,
+        "cooldown",
+        row.resendAvailableAt,
       );
-    }
-
-    const [session] = await tx
-      .insert(authSessions)
-      .values({
-        userId: user.id,
-        tokenHash: hashValue(material.refreshToken),
-        expiresAt: material.expiresAt,
-      })
-      .returning();
-    await tx
+    await assertSendBudget(tx, row.canonicalPhone, context);
+    const resendAvailableAt = nowPlus(env.OTP_RESEND_COOLDOWN_SECONDS);
+    const [updated] = await tx
       .update(otpChallenges)
       .set({
-        status: "consumed",
-        consumedAt: new Date(),
-        processingLeaseUntil: null,
+        resendCount: row.resendCount + 1,
+        resendAvailableAt,
         updatedAt: new Date(),
       })
-      .where(eq(otpChallenges.id, locked.id));
+      .where(eq(otpChallenges.id, row.id))
+      .returning();
+    return updated;
+  });
+  try {
+    if (challenge.safeErrorCategory !== "ineligible")
+      await otpProvider.retry(
+        revealProviderRef(challenge.providerRequestRef!),
+      );
+  } catch {
+    fail(
+      "OTP resend could not be confirmed. Please wait and request a new code.",
+      503,
+      "provider_unavailable",
+    );
+  }
+  return challengeResponse(challenge);
+};
+
+const cancelChallengeOtp = async (
+  challengeId: string,
+  purpose: ChallengePurpose,
+  binding: string,
+) => {
+  await db
+    .update(otpChallenges)
+    .set({ status: "superseded", updatedAt: new Date() })
+    .where(
+      and(
+        eq(otpChallenges.id, challengeId),
+        eq(otpChallenges.purpose, purpose),
+        eq(otpChallenges.bindingHash, hashValue(binding)),
+        inArray(otpChallenges.status, ["sending", "sent", "verifying"]),
+      ),
+    );
+};
+
+export const authService = {
+  async loginWithPassword(input: LoginInput, audience: PublicAudience) {
+    const canonicalPhone = normalizeAuthPhone(input.phone);
+    const user = await authRepository.findByAuthPhone(canonicalPhone);
+    if (!user) {
+      throw new UnauthorizedError("Invalid mobile number or password.");
+    }
+    if ((audience === "admin") !== isPrivileged(user)) {
+      if (audience === "admin") {
+        throw new UnauthorizedError("Invalid mobile number or password.");
+      }
+      throw new ForbiddenError(
+        "Use the administrator sign-in page for this account.",
+      );
+    }
+    if (user.isBlocked || !user.isVerified || !user.phoneVerifiedAt) {
+      throw new ForbiddenError("This account is not eligible to sign in.");
+    }
+    if (!user.passwordHash) {
+      throw new AppError(
+        "No password is set for this account yet. Use Forgot Password to set one.",
+        401,
+        { code: "password_not_set" },
+      );
+    }
+    const valid = await verifyPassword(input.password, user.passwordHash);
+    if (!valid) {
+      throw new UnauthorizedError("Invalid mobile number or password.");
+    }
+    const material = newSessionMaterial();
+    const session = await authRepository.createSession(
+      user.id,
+      hashValue(material.refreshToken),
+      material.expiresAt,
+    );
     return {
       onboardingRequired: false as const,
       ...sessionResult(user, session.id, material.refreshToken),
     };
-  });
-  return result;
-};
-
-export const authService = {
-  async requestOtp(
-    phone: string,
-    audience: PublicAudience,
-    binding: string,
-    context: RequestContext,
-  ) {
-    const canonicalPhone = normalizeAuthPhone(phone);
-    const user = await authRepository.findByAuthPhone(canonicalPhone);
-    const suppressDelivery =
-      audience === "admin" &&
-      (!user || !isPrivileged(user) || user.isBlocked || !user.phoneVerifiedAt);
-    const challenge = await createChallenge({
-      canonicalPhone,
-      purpose: audience === "admin" ? "admin_login" : "customer_login",
-      binding,
-      context,
-      suppressDelivery,
-    });
-    // Keep account eligibility opaque before proof. Unknown admin requests receive the same shape.
-    return challengeResponse(challenge);
   },
 
-  async resendOtp(
-    challengeId: string,
-    audience: PublicAudience,
+  async requestSignupOtp(
+    input: SignupOtpRequestInput,
     binding: string,
     context: RequestContext,
   ) {
-    const purpose = audience === "admin" ? "admin_login" : "customer_login";
-    const challenge = await db.transaction(async (tx) => {
-      const [row] = await tx
-        .select()
-        .from(otpChallenges)
-        .where(eq(otpChallenges.id, challengeId))
-        .for("update")
-        .limit(1);
-      if (
-        !row ||
-        row.purpose !== purpose ||
-        row.bindingHash !== hashValue(binding) ||
-        row.status !== "sent" ||
-        !row.providerRequestRef
-      )
-        fail("OTP session is invalid or expired.", 401, "session_expired");
-      if (row.expiresAt <= new Date())
-        fail("OTP has expired. Request a new code.", 410, "expired");
-      if (row.resendCount >= env.OTP_MAX_RESENDS)
-        fail(
-          "Maximum resend limit reached. Request a new code later.",
-          429,
-          "too_many_resends",
-        );
-      if (row.resendAvailableAt > new Date())
-        fail(
-          "Please wait before requesting another OTP.",
-          429,
-          "cooldown",
-          row.resendAvailableAt,
-        );
-      await assertSendBudget(tx, row.canonicalPhone, context);
-      const resendAvailableAt = nowPlus(env.OTP_RESEND_COOLDOWN_SECONDS);
-      const [updated] = await tx
-        .update(otpChallenges)
-        .set({
-          resendCount: row.resendCount + 1,
-          resendAvailableAt,
-          updatedAt: new Date(),
-        })
-        .where(eq(otpChallenges.id, row.id))
-        .returning();
-      return updated;
-    });
-    try {
-      if (challenge.safeErrorCategory !== "ineligible")
-        await otpProvider.retry(
-          revealProviderRef(challenge.providerRequestRef!),
-        );
-    } catch {
-      fail(
-        "OTP resend could not be confirmed. Please wait and request a new code.",
-        503,
-        "provider_unavailable",
+    const canonicalPhone = normalizeAuthPhone(input.phone);
+    const existingPhoneUser = await authRepository.findByAuthPhone(canonicalPhone);
+    if (existingPhoneUser) {
+      throw new ConflictError(
+        "An account with this mobile number already exists. Please sign in.",
       );
     }
+    const normalizedEmail = input.email ? input.email.trim().toLowerCase() : null;
+    if (normalizedEmail) {
+      const existingEmailUser = await authRepository.findByEmail(normalizedEmail);
+      if (existingEmailUser) {
+        throw new ConflictError(
+          "That email is already in use. Use another email or leave it blank.",
+        );
+      }
+    }
+    const challenge = await createChallenge({
+      canonicalPhone,
+      purpose: "customer_signup",
+      binding,
+      context,
+    });
     return challengeResponse(challenge);
   },
 
-  async cancelOtp(
+  resendSignupOtp(
     challengeId: string,
-    audience: PublicAudience,
     binding: string,
+    context: RequestContext,
   ) {
-    const purpose = audience === "admin" ? "admin_login" : "customer_login";
-    await db
-      .update(otpChallenges)
-      .set({ status: "superseded", updatedAt: new Date() })
-      .where(
-        and(
-          eq(otpChallenges.id, challengeId),
-          eq(otpChallenges.purpose, purpose),
-          eq(otpChallenges.bindingHash, hashValue(binding)),
-          inArray(otpChallenges.status, ["sending", "sent", "verifying"]),
-        ),
-      );
+    return resendChallengeOtp(challengeId, "customer_signup", binding, context);
   },
 
-  async verifyOtp(
-    input: OtpVerifyInput,
-    audience: PublicAudience,
-    binding: string,
-  ) {
-    const purpose = audience === "admin" ? "admin_login" : "customer_login";
-    const challenge = await verifyProvider(input, purpose, binding);
-    return finalizePublicVerification(challenge, audience);
+  cancelSignupOtp(challengeId: string, binding: string) {
+    return cancelChallengeOtp(challengeId, "customer_signup", binding);
   },
 
-  async completeOnboarding(input: OnboardingInput) {
-    const tokenHash = hashValue(input.onboardingToken);
-    const normalizedEmail = input.email ? input.email.toLowerCase() : null;
+  async verifySignupAndRegister(input: SignupVerifyInput, binding: string) {
+    const challenge = await verifyProvider(input, "customer_signup", binding);
+    const passwordHash = await hashPassword(input.password);
+    const normalizedEmail = input.email ? input.email.trim().toLowerCase() : null;
     const material = newSessionMaterial();
     const result = await db.transaction(async (tx) => {
-      const [challenge] = await tx
+      const [locked] = await tx
         .select()
         .from(otpChallenges)
-        .where(
-          and(
-            eq(otpChallenges.continuationHash, tokenHash),
-            eq(otpChallenges.purpose, "customer_login"),
-          ),
-        )
+        .where(eq(otpChallenges.id, challenge.id))
         .for("update")
         .limit(1);
       if (
-        !challenge ||
-        challenge.status !== "verified" ||
-        challenge.expiresAt <= new Date()
+        !locked ||
+        locked.status !== "verifying" ||
+        locked.expiresAt <= new Date()
       )
         fail(
-          "Onboarding session is invalid or expired.",
-          401,
-          "session_expired",
+          "OTP session could not be finalized. Request a new code.",
+          409,
+          "invalid_state",
         );
       const [claimed] = await tx
         .select({ id: users.id })
         .from(users)
-        .where(eq(users.authPhoneE164, challenge.canonicalPhone))
+        .where(eq(users.authPhoneE164, locked.canonicalPhone))
         .limit(1);
       if (claimed)
         throw new ConflictError(
-          "This mobile number is already linked to an account. Sign in again.",
+          "This mobile number is already linked to an account. Sign in instead.",
         );
       if (normalizedEmail) {
         const [emailOwner] = await tx
@@ -813,7 +750,7 @@ export const authService = {
           .limit(1);
         if (emailOwner)
           throw new ConflictError(
-            "That contact email is already in use. Use another email or leave it blank.",
+            "That email is already in use. Use another email or leave it blank.",
           );
       }
       const now = new Date();
@@ -822,9 +759,9 @@ export const authService = {
         .values({
           name: input.name,
           email: normalizedEmail,
-          passwordHash: null,
-          phone: challenge.canonicalPhone,
-          authPhoneE164: challenge.canonicalPhone,
+          passwordHash,
+          phone: locked.canonicalPhone,
+          authPhoneE164: locked.canonicalPhone,
           phoneVerifiedAt: now,
           onboardingCompletedAt: now,
           isVerified: true,
@@ -845,14 +782,15 @@ export const authService = {
           status: "consumed",
           continuationHash: null,
           consumedAt: now,
+          processingLeaseUntil: null,
           updatedAt: now,
         })
-        .where(eq(otpChallenges.id, challenge.id));
+        .where(eq(otpChallenges.id, locked.id));
       await tx.insert(authIdentityAuditEvents).values({
         userId: user.id,
         action: "customer_identity_created",
-        nextPhoneHash: hashValue(challenge.canonicalPhone),
-        actor: "self_service_otp",
+        nextPhoneHash: hashValue(locked.canonicalPhone),
+        actor: "self_service_password_signup",
       });
       await createAdminNotification(tx, {
         eventKey: `customer.registered:${user.id}`,
@@ -871,7 +809,7 @@ export const authService = {
             userId: user.id,
             email: normalizedEmail,
             optedIn: input.marketingConsent,
-            provenance: "otp_onboarding_explicit_choice",
+            provenance: "signup_explicit_choice",
             consentedAt: input.marketingConsent ? now : null,
             withdrawnAt: input.marketingConsent ? null : now,
           })
@@ -881,9 +819,9 @@ export const authService = {
         .insert(mobileMarketingPreferences)
         .values({
           userId: user.id,
-          phone: challenge.canonicalPhone,
+          phone: locked.canonicalPhone,
           whatsappOptedIn: input.whatsappConsent,
-          provenance: "otp_onboarding_explicit_choice",
+          provenance: "signup_explicit_choice",
           consentedAt: input.whatsappConsent ? now : null,
           withdrawnAt: input.whatsappConsent ? null : now,
         })
@@ -914,7 +852,182 @@ export const authService = {
           error,
         }),
       );
-    return sessionResult(result.user, result.sessionId, material.refreshToken);
+    return {
+      onboardingRequired: false as const,
+      ...sessionResult(result.user, result.sessionId, material.refreshToken),
+    };
+  },
+
+  async requestForgotPasswordOtp(
+    phone: string,
+    audience: PublicAudience,
+    binding: string,
+    context: RequestContext,
+  ) {
+    const canonicalPhone = normalizeAuthPhone(phone);
+    const user = await authRepository.findByAuthPhone(canonicalPhone);
+    const suppressDelivery =
+      !user ||
+      user.isBlocked ||
+      !user.isVerified ||
+      !user.phoneVerifiedAt ||
+      (audience === "admin") !== isPrivileged(user);
+    const purpose =
+      audience === "admin" ? "admin_password_reset" : "customer_password_reset";
+    const challenge = await createChallenge({
+      canonicalPhone,
+      purpose,
+      binding,
+      context,
+      boundUserId: user?.id,
+      suppressDelivery,
+    });
+    return challengeResponse(challenge);
+  },
+
+  resendForgotPasswordOtp(
+    challengeId: string,
+    audience: PublicAudience,
+    binding: string,
+    context: RequestContext,
+  ) {
+    const purpose =
+      audience === "admin" ? "admin_password_reset" : "customer_password_reset";
+    return resendChallengeOtp(challengeId, purpose, binding, context);
+  },
+
+  cancelForgotPasswordOtp(
+    challengeId: string,
+    audience: PublicAudience,
+    binding: string,
+  ) {
+    const purpose =
+      audience === "admin" ? "admin_password_reset" : "customer_password_reset";
+    return cancelChallengeOtp(challengeId, purpose, binding);
+  },
+
+  async verifyForgotPasswordOtp(
+    input: OtpVerifyInput,
+    audience: PublicAudience,
+    binding: string,
+  ) {
+    const purpose =
+      audience === "admin" ? "admin_password_reset" : "customer_password_reset";
+    const challenge = await verifyProvider(input, purpose, binding);
+    const resetToken = randomToken();
+    const result = await db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select()
+        .from(otpChallenges)
+        .where(eq(otpChallenges.id, challenge.id))
+        .for("update")
+        .limit(1);
+      if (
+        !locked ||
+        locked.status !== "verifying" ||
+        locked.expiresAt <= new Date()
+      )
+        fail(
+          "OTP session could not be finalized. Request a new code.",
+          409,
+          "invalid_state",
+        );
+      await tx
+        .update(otpChallenges)
+        .set({
+          status: "verified",
+          verifiedAt: new Date(),
+          continuationHash: hashValue(resetToken),
+          processingLeaseUntil: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(otpChallenges.id, locked.id));
+      return {
+        resetToken,
+        maskedDestination: maskPhone(locked.canonicalPhone),
+        expiresAt: locked.expiresAt.toISOString(),
+      };
+    });
+    return result;
+  },
+
+  async resetPasswordWithToken(
+    input: ForgotPasswordResetInput,
+    audience: PublicAudience,
+  ) {
+    const purpose =
+      audience === "admin" ? "admin_password_reset" : "customer_password_reset";
+    const tokenHash = hashValue(input.resetToken);
+    const passwordHash = await hashPassword(input.password);
+    const now = new Date();
+    await db.transaction(async (tx) => {
+      const [challenge] = await tx
+        .select()
+        .from(otpChallenges)
+        .where(
+          and(
+            eq(otpChallenges.continuationHash, tokenHash),
+            eq(otpChallenges.purpose, purpose),
+          ),
+        )
+        .for("update")
+        .limit(1);
+      if (
+        !challenge ||
+        challenge.status !== "verified" ||
+        challenge.expiresAt <= now
+      ) {
+        fail(
+          "Password reset session is invalid or expired.",
+          401,
+          "session_expired",
+        );
+      }
+      const [user] = await tx
+        .select()
+        .from(users)
+        .where(eq(users.authPhoneE164, challenge.canonicalPhone))
+        .for("update")
+        .limit(1);
+      if (
+        !user ||
+        user.isBlocked ||
+        !user.isVerified ||
+        !user.phoneVerifiedAt ||
+        (audience === "admin") !== isPrivileged(user)
+      ) {
+        throw new ForbiddenError("This account is not eligible for password reset.");
+      }
+      await tx
+        .update(users)
+        .set({ passwordHash, updatedAt: now })
+        .where(eq(users.id, user.id));
+      await tx
+        .update(otpChallenges)
+        .set({
+          status: "consumed",
+          continuationHash: null,
+          consumedAt: now,
+          updatedAt: now,
+        })
+        .where(eq(otpChallenges.id, challenge.id));
+      await tx
+        .update(authSessions)
+        .set({ revokedAt: now })
+        .where(
+          and(eq(authSessions.userId, user.id), isNull(authSessions.revokedAt)),
+        );
+      await tx.insert(authIdentityAuditEvents).values({
+        userId: user.id,
+        action: "password_reset",
+        nextPhoneHash: hashValue(challenge.canonicalPhone),
+        actor:
+          audience === "admin"
+            ? "admin_forgot_password_otp"
+            : "customer_forgot_password_otp",
+      });
+    });
+    return { reset: true as const };
   },
 
   async requestPhoneChange(

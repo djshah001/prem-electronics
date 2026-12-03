@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Shield, Tag, Truck, ChevronRight, Building2, AlertTriangle, ShoppingBag } from 'lucide-react';
+import { Shield, Tag, Truck, ChevronRight, Building2, AlertTriangle, ShoppingBag, Mail } from 'lucide-react';
 import { api } from '../../api/axiosClient';
 import { useCart } from '../../hooks/useCart';
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useSetAtom } from 'jotai';
 import { userAtom } from '../../store/userAtom';
 import { cartDrawerOpenAtom } from '../../store/cartAtom';
 import type { Address, BusinessProfile, CartValidationResult } from '../../types';
@@ -33,8 +33,10 @@ const formatPrice = (p: number) =>
 export default function Checkout() {
   const navigate = useNavigate();
   const { cartItems, clearCart } = useCart();
-  const user = useAtomValue(userAtom);
+  const [user, setUser] = useAtom(userAtom);
   const setCartDrawerOpen = useSetAtom(cartDrawerOpenAtom);
+  const [invoiceEmail, setInvoiceEmail] = useState(user?.email ?? '');
+  const emailInitialized = useRef(Boolean(user?.email));
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState('');
   const [selectedAddressId, setSelectedAddressId] = useState('');
@@ -54,6 +56,13 @@ export default function Checkout() {
   const [authorizedRepresentative, setAuthorizedRepresentative] = useState(false);
   const [purchaseOrderReference, setPurchaseOrderReference] = useState('');
   const [showBusinessForm, setShowBusinessForm] = useState(false);
+
+  useEffect(() => {
+    if (!emailInitialized.current && user?.email) {
+      setInvoiceEmail(user.email);
+      emailInitialized.current = true;
+    }
+  }, [user?.email]);
 
   // Fetch saved addresses
   const { data: addressesRes } = useQuery({
@@ -125,6 +134,11 @@ export default function Checkout() {
 
   const handleCheckout = async () => {
     if (!user) { navigate('/login'); return; }
+    const trimmedEmail = invoiceEmail.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      toast.error('Please enter a valid email address to receive your GST invoice.');
+      return;
+    }
     if (!cart) { toast.error('Please validate your cart first.'); return; }
     if (isPaymentLimitExceeded) {
       toast.error(
@@ -168,6 +182,7 @@ export default function Checkout() {
         mockPayment: boolean;
       }>('/orders', {
         items: cartItems.map((i) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity })),
+        customerEmail: trimmedEmail,
         shippingAddressId,
         shippingAddress: shippingAddress ? shippingAddress : undefined,
         couponCode: appliedCoupon || undefined,
@@ -190,6 +205,7 @@ export default function Checkout() {
             razorpay_signature: 'mock_signature',
           });
           clearCart();
+          if (!user.email) setUser({ ...user, email: trimmedEmail });
           toast.success('Order placed successfully! 🎉');
           navigate(`/order-success/${orderId}`);
           return;
@@ -212,7 +228,7 @@ export default function Checkout() {
         order_id: razorpayOrderId,
         prefill: {
           name: user.name,
-          email: user.email,
+          email: trimmedEmail,
           contact: user.phone ?? '',
         },
         theme: { color: '#3b82f6' },
@@ -228,6 +244,7 @@ export default function Checkout() {
               razorpay_signature: response.razorpay_signature,
             });
             clearCart();
+            if (!user.email) setUser({ ...user, email: trimmedEmail });
             toast.success('Payment successful! 🎉');
             navigate(`/order-success/${orderId}`);
           } catch (err: any) {
@@ -330,8 +347,30 @@ export default function Checkout() {
       )}
 
       <div className="grid lg:grid-cols-5 gap-8">
-        {/* Left: Address & Coupon */}
+        {/* Left: Invoice Email, Address & Coupon */}
         <div className="lg:col-span-3 space-y-6">
+          <div className="bg-card rounded-2xl border border-border p-6">
+            <h2 className="text-lg font-bold font-['Outfit'] mb-1 flex items-center gap-2">
+              <Mail className="w-4 h-4 text-primary" /> Invoice &amp; Order Email
+            </h2>
+            <p className="text-xs text-muted-foreground mb-4">
+              Your GST tax invoice PDF and order confirmation will be sent to this email address.
+            </p>
+            <label className="block text-xs font-medium text-muted-foreground mb-1.5" htmlFor="checkout-invoice-email">
+              Email address <span className="text-red-500">*</span>
+            </label>
+            <input
+              id="checkout-invoice-email"
+              type="email"
+              required
+              autoComplete="email"
+              value={invoiceEmail}
+              onChange={(event) => setInvoiceEmail(event.target.value)}
+              placeholder="you@example.com"
+              className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+            />
+          </div>
+
           <div className="bg-card rounded-2xl border border-border p-6">
             <h2 className="text-lg font-bold font-['Outfit'] mb-4">Purchase type</h2>
             <div className="grid sm:grid-cols-2 gap-3">

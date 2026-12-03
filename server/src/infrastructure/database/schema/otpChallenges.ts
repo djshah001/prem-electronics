@@ -15,6 +15,9 @@ import { users } from './users.js';
 export const otpPurposeEnum = pgEnum('otp_purpose', [
   'customer_login',
   'admin_login',
+  'customer_signup',
+  'customer_password_reset',
+  'admin_password_reset',
   'phone_change_current',
   'phone_change_new',
 ]);

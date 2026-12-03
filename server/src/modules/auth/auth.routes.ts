@@ -6,15 +6,26 @@ import { authController } from './auth.controller.js';
 
 const router = Router();
 
-router.post('/otp/request', authLimiter, asyncHandler(authController.requestCustomerOtp));
-router.post('/otp/resend', authLimiter, asyncHandler(authController.resendCustomerOtp));
-router.post('/otp/verify', authLimiter, asyncHandler(authController.verifyCustomerOtp));
-router.post('/otp/cancel', authLimiter, asyncHandler(authController.cancelCustomerOtp));
-router.post('/admin/otp/request', authLimiter, asyncHandler(authController.requestAdminOtp));
-router.post('/admin/otp/resend', authLimiter, asyncHandler(authController.resendAdminOtp));
-router.post('/admin/otp/verify', authLimiter, asyncHandler(authController.verifyAdminOtp));
-router.post('/admin/otp/cancel', authLimiter, asyncHandler(authController.cancelAdminOtp));
-router.patch('/onboarding', authLimiter, asyncHandler(authController.onboarding));
+router.post('/login', authLimiter, asyncHandler(authController.loginCustomer));
+router.post('/admin/login', authLimiter, asyncHandler(authController.loginAdmin));
+
+router.post('/register/request-otp', authLimiter, asyncHandler(authController.requestSignupOtp));
+router.post('/register/resend-otp', authLimiter, asyncHandler(authController.resendSignupOtp));
+router.post('/register/verify', authLimiter, asyncHandler(authController.verifySignupAndRegister));
+router.post('/register/cancel', authLimiter, asyncHandler(authController.cancelSignupOtp));
+
+router.post('/forgot-password/request-otp', authLimiter, asyncHandler(authController.requestCustomerForgotPasswordOtp));
+router.post('/forgot-password/resend-otp', authLimiter, asyncHandler(authController.resendCustomerForgotPasswordOtp));
+router.post('/forgot-password/verify-otp', authLimiter, asyncHandler(authController.verifyCustomerForgotPasswordOtp));
+router.post('/forgot-password/reset', authLimiter, asyncHandler(authController.resetCustomerPassword));
+router.post('/forgot-password/cancel', authLimiter, asyncHandler(authController.cancelCustomerForgotPasswordOtp));
+
+router.post('/admin/forgot-password/request-otp', authLimiter, asyncHandler(authController.requestAdminForgotPasswordOtp));
+router.post('/admin/forgot-password/resend-otp', authLimiter, asyncHandler(authController.resendAdminForgotPasswordOtp));
+router.post('/admin/forgot-password/verify-otp', authLimiter, asyncHandler(authController.verifyAdminForgotPasswordOtp));
+router.post('/admin/forgot-password/reset', authLimiter, asyncHandler(authController.resetAdminPassword));
+router.post('/admin/forgot-password/cancel', authLimiter, asyncHandler(authController.cancelAdminForgotPasswordOtp));
+
 router.post('/refresh', refreshLimiter, asyncHandler(authController.refresh));
 
 router.get('/me', authenticate, asyncHandler(authController.getMe));
