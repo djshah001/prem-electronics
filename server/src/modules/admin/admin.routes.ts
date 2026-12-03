@@ -28,8 +28,9 @@ router.get('/reviews/pending', asyncHandler(adminController.getPendingReviews));
 router.patch('/reviews/:reviewId/approve', asyncHandler(adminController.approveReview));
 router.delete('/reviews/:reviewId/reject', asyncHandler(adminController.rejectReview));
 
-// Bulk Delete Endpoints
+// Bulk Actions Endpoints
 router.post('/products/bulk-delete', asyncHandler(adminController.bulkDeleteProducts));
+router.post('/products/bulk-discount', asyncHandler(adminController.bulkUpdateProductDiscount));
 router.post('/categories/bulk-delete', asyncHandler(adminController.bulkDeleteCategories));
 router.post('/orders/bulk-delete', asyncHandler(adminController.bulkDeleteOrders));
 

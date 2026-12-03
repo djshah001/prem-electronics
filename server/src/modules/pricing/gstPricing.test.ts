@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateGstPricing } from './gstPricing.js';
+import {
+  MAX_CHECKOUT_AMOUNT_INR,
+  MAX_CHECKOUT_AMOUNT_MINOR,
+  isCheckoutPaymentLimitExceeded,
+} from './paymentLimit.js';
 
 const lines = [{ id: 'line-1', quantity: 1, unitPriceMinor: 10_000, gstRateBps: 1800 }];
 
@@ -32,4 +37,12 @@ test('discount allocation preserves the exact discount and inclusive total', () 
   assert.equal(result.lines.reduce((sum, line) => sum + line.discountMinor, 0), 100);
   assert.equal(result.totalMinor, 203);
   assert.equal(result.cgstMinor + result.sgstMinor, result.taxMinor);
+});
+
+test('checkout payment limit allows up to ₹15 lakhs and rejects amounts above ₹15 lakhs', () => {
+  assert.equal(MAX_CHECKOUT_AMOUNT_INR, 1_500_000);
+  assert.equal(MAX_CHECKOUT_AMOUNT_MINOR, 150_000_000);
+  assert.equal(isCheckoutPaymentLimitExceeded(149_999_999), false);
+  assert.equal(isCheckoutPaymentLimitExceeded(150_000_000), false);
+  assert.equal(isCheckoutPaymentLimitExceeded(150_000_001), true);
 });

@@ -64,9 +64,51 @@ export const analyticsQuerySchema = z.object({
 export const uuidParamSchema = z.string().uuid();
 export const blockCustomerSchema = z.object({ block: z.boolean() }).strict();
 
+export const bulkDiscountSchema = z.object({
+  mode: z.enum(['percentage', 'flat', 'clear']),
+  value: z.number().nonnegative().optional(),
+  scope: z.enum(['all', 'selected', 'category']).default('all'),
+  productIds: z.array(z.string().uuid()).min(1).max(500).transform((ids) => [...new Set(ids)]).optional(),
+  categoryId: z.string().uuid().optional(),
+  activeOnly: z.boolean().default(false),
+}).strict().superRefine((data, ctx) => {
+  if (data.mode === 'percentage') {
+    if (data.value === undefined || data.value <= 0 || data.value >= 100) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['value'],
+        message: 'Discount percentage must be greater than 0 and less than 100.',
+      });
+    }
+  } else if (data.mode === 'flat') {
+    if (data.value === undefined || data.value <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['value'],
+        message: 'Flat discount amount must be greater than 0.',
+      });
+    }
+  }
+  if (data.scope === 'selected' && (!data.productIds || data.productIds.length === 0)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['productIds'],
+      message: 'Select at least one product when targeting selected products.',
+    });
+  }
+  if (data.scope === 'category' && !data.categoryId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['categoryId'],
+      message: 'Please select a category.',
+    });
+  }
+});
+
 export type CustomerListQuery = z.infer<typeof customerListQuerySchema>;
 export type CustomerOrderQuery = z.infer<typeof customerOrderQuerySchema>;
 export type TransactionListQuery = z.infer<typeof transactionListQuerySchema>;
 export type ReviewListQuery = z.infer<typeof reviewListQuerySchema>;
 export type InventoryListQuery = z.infer<typeof inventoryListQuerySchema>;
 export type AnalyticsQuery = z.infer<typeof analyticsQuerySchema>;
+export type BulkDiscountInput = z.infer<typeof bulkDiscountSchema>;

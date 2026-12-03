@@ -215,6 +215,8 @@ export interface CartValidationResult {
   total: number;
   coupon: { id: string; code: string } | null;
   amountMinor: number;
+  maxPaymentLimit?: number;
+  paymentLimitExceeded?: boolean;
   taxBreakdown: {
     mode: 'exclusive' | 'inclusive';
     policyVersion: string;

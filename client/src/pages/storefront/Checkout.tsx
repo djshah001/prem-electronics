@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Shield, Tag, Truck, ChevronRight, Building2 } from 'lucide-react';
+import { Shield, Tag, Truck, ChevronRight, Building2, AlertTriangle, ShoppingBag } from 'lucide-react';
 import { api } from '../../api/axiosClient';
 import { useCart } from '../../hooks/useCart';
-import { useAtomValue } from 'jotai';
+import { useAtomValue, useSetAtom } from 'jotai';
 import { userAtom } from '../../store/userAtom';
+import { cartDrawerOpenAtom } from '../../store/cartAtom';
 import type { Address, BusinessProfile, CartValidationResult } from '../../types';
 import { BusinessProfileForm } from '../../components/shared/BusinessProfileForm';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
 
 const RAZORPAY_KEY = import.meta.env.VITE_RAZORPAY_KEY_ID || '';
+const MAX_CHECKOUT_PAYMENT_LIMIT = 1_500_000; // ₹15 Lakhs maximum single-order payment limit
 
 const loadRazorpay = (): Promise<boolean> => {
   return new Promise((resolve) => {
@@ -32,6 +34,7 @@ export default function Checkout() {
   const navigate = useNavigate();
   const { cartItems, clearCart } = useCart();
   const user = useAtomValue(userAtom);
+  const setCartDrawerOpen = useSetAtom(cartDrawerOpenAtom);
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState('');
   const [selectedAddressId, setSelectedAddressId] = useState('');
@@ -86,6 +89,25 @@ export default function Checkout() {
 
   const cart = validateMutation.data?.data;
 
+  const estimatedSubtotal = useMemo(
+    () =>
+      cartItems.reduce(
+        (sum, item) => sum + Number(item.salePrice ?? item.price) * item.quantity,
+        0,
+      ),
+    [cartItems],
+  );
+  const totalUnits = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
+    [cartItems],
+  );
+  const maxPaymentLimit = cart?.maxPaymentLimit ?? MAX_CHECKOUT_PAYMENT_LIMIT;
+  const effectiveTotal = cart ? cart.total : estimatedSubtotal;
+  const isPaymentLimitExceeded = cart
+    ? (cart.paymentLimitExceeded ?? cart.total > maxPaymentLimit)
+    : estimatedSubtotal > maxPaymentLimit;
+  const excessAmount = Math.max(0, effectiveTotal - maxPaymentLimit);
+
   // Apply coupon
   const handleApplyCoupon = () => {
     const code = couponCode.trim().toUpperCase();
@@ -104,6 +126,12 @@ export default function Checkout() {
   const handleCheckout = async () => {
     if (!user) { navigate('/login'); return; }
     if (!cart) { toast.error('Please validate your cart first.'); return; }
+    if (isPaymentLimitExceeded) {
+      toast.error(
+        `Payment Limit Exceeded: Order total (${formatPrice(effectiveTotal)}) exceeds the maximum limit of ${formatPrice(maxPaymentLimit)}.`,
+      );
+      return;
+    }
 
     let shippingAddress =
       useNewAddress || !selectedAddressId
@@ -232,6 +260,74 @@ export default function Checkout() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
       <h1 className="text-3xl font-black font-['Outfit'] mb-8">Checkout</h1>
+
+      {isPaymentLimitExceeded && (
+        <div
+          role="alert"
+          id="payment-limit-exceeded-banner"
+          className="mb-8 rounded-2xl border border-red-500/40 bg-red-500/10 p-5 sm:p-6 text-foreground shadow-xs"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+            <div className="w-11 h-11 rounded-xl bg-red-500/20 text-red-500 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div className="flex-1 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-bold font-['Outfit'] text-red-500">
+                  Payment Limit Exceeded
+                </h2>
+                <span className="px-2.5 py-1 rounded-full bg-red-500/20 text-red-500 text-xs font-bold">
+                  Max Limit: {formatPrice(maxPaymentLimit)}
+                </span>
+              </div>
+              <p className="text-sm text-foreground/90 leading-relaxed">
+                The total checkout amount for this order is{' '}
+                <strong className="text-red-500 font-bold">
+                  {formatPrice(effectiveTotal)}
+                </strong>
+                , which exceeds our maximum single-order payment limit of{' '}
+                <strong className="text-foreground">₹15,00,000 (₹15 Lakhs)</strong>{' '}
+                by <strong className="text-red-500">{formatPrice(excessAmount)}</strong>.
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs">
+                <div className="rounded-xl bg-background/80 border border-border px-3 py-2">
+                  <span className="text-muted-foreground block">Items</span>
+                  <span className="font-semibold text-foreground">
+                    {cartItems.length} product{cartItems.length === 1 ? '' : 's'} ({totalUnits} unit{totalUnits === 1 ? '' : 's'})
+                  </span>
+                </div>
+                <div className="rounded-xl bg-background/80 border border-border px-3 py-2">
+                  <span className="text-muted-foreground block">Order Total</span>
+                  <span className="font-bold text-red-500">{formatPrice(effectiveTotal)}</span>
+                </div>
+                <div className="rounded-xl bg-background/80 border border-border px-3 py-2">
+                  <span className="text-muted-foreground block">Max Allowed</span>
+                  <span className="font-semibold text-foreground">{formatPrice(maxPaymentLimit)}</span>
+                </div>
+                <div className="rounded-xl bg-background/80 border border-border px-3 py-2">
+                  <span className="text-muted-foreground block">Over Limit By</span>
+                  <span className="font-bold text-red-500">+{formatPrice(excessAmount)}</span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCartDrawerOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors cursor-pointer"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" /> Adjust Cart Quantities
+                </button>
+                <Link
+                  to="/terms"
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  View Payment Policy in Terms &amp; Conditions →
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid lg:grid-cols-5 gap-8">
         {/* Left: Address & Coupon */}
@@ -370,16 +466,73 @@ export default function Checkout() {
               )}
             </div>
 
+            {isPaymentLimitExceeded && (
+              <div
+                id="payment-limit-exceeded-summary"
+                className="mt-4 rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-xs space-y-2"
+              >
+                <div className="flex items-center gap-2 text-red-500 font-bold text-sm">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>Payment Limit Exceeded</span>
+                </div>
+                <p className="text-muted-foreground leading-relaxed">
+                  Online checkout is capped at <strong className="text-foreground">₹15,00,000 (₹15 Lakhs)</strong> per order.
+                  Please reduce quantities or split this order into separate purchases.
+                </p>
+                <div className="pt-1 border-t border-red-500/20 space-y-1 text-muted-foreground">
+                  <div className="flex justify-between">
+                    <span>Order Summary ({cartItems.length} item{cartItems.length === 1 ? '' : 's'}, {totalUnits} qty)</span>
+                    <span className="font-semibold text-foreground">{formatPrice(cart?.subtotal ?? estimatedSubtotal)}</span>
+                  </div>
+                  {cart && cart.discount > 0 && (
+                    <div className="flex justify-between text-emerald-500">
+                      <span>Discount</span>
+                      <span>-{formatPrice(cart.discount)}</span>
+                    </div>
+                  )}
+                  {cart && (
+                    <div className="flex justify-between">
+                      <span>Taxes &amp; Shipping</span>
+                      <span>{formatPrice(cart.tax + cart.shipping)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-bold text-red-500 pt-1">
+                    <span>Total Amount</span>
+                    <span>{formatPrice(effectiveTotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-foreground">
+                    <span>Maximum Payment Limit</span>
+                    <span className="font-semibold">{formatPrice(maxPaymentLimit)}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <motion.button
               id="pay-now-btn"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
+              whileHover={isPaymentLimitExceeded ? undefined : { scale: 1.02 }}
+              whileTap={isPaymentLimitExceeded ? undefined : { scale: 0.98 }}
+              disabled={isPaymentLimitExceeded || validateMutation.isPending}
               onClick={handleCheckout}
-              className="w-full mt-4 py-4 gradient-primary text-white rounded-2xl font-bold flex items-center justify-center gap-2 hover:opacity-90 transition-all shadow-lg shadow-blue-500/20"
+              className={clsx(
+                'w-full mt-4 py-4 rounded-2xl font-bold flex items-center justify-center gap-2 transition-all',
+                isPaymentLimitExceeded
+                  ? 'bg-muted text-muted-foreground border border-border cursor-not-allowed opacity-75'
+                  : 'gradient-primary text-white hover:opacity-90 shadow-lg shadow-blue-500/20 disabled:opacity-60 cursor-pointer',
+              )}
             >
-              <Shield className="w-4 h-4" />
-              {purchaseType === 'company' ? 'Pay for Company Order' : 'Pay Securely with Razorpay'}
-              <ChevronRight className="w-4 h-4" />
+              {isPaymentLimitExceeded ? (
+                <>
+                  <AlertTriangle className="w-4 h-4 text-red-500" />
+                  Payment Limit Exceeded (Max ₹15 Lakhs)
+                </>
+              ) : (
+                <>
+                  <Shield className="w-4 h-4" />
+                  {purchaseType === 'company' ? 'Pay for Company Order' : 'Pay Securely with Razorpay'}
+                  <ChevronRight className="w-4 h-4" />
+                </>
+              )}
             </motion.button>
 
             <p className="text-xs text-muted-foreground text-center mt-3 flex items-center justify-center gap-1">

@@ -4,11 +4,14 @@ import {
   orders,
   users,
   products,
+  productVariants,
   categories,
   orderItems,
   reviews,
 } from '../../infrastructure/database/schema/index.js';
 import { reviewsService } from '../reviews/reviews.service.js';
+import type { BulkDiscountInput } from './admin.schema.js';
+import { computeBulkDiscountPrice } from './bulkDiscount.js';
 
 export const adminService = {
   async getDashboardMetrics() {
@@ -234,6 +237,155 @@ export const adminService = {
       .where(inArray(products.id, ids))
       .returning({ id: products.id });
     return { archived: archived.length, ids: archived.map((item) => item.id) };
+  },
+
+  async bulkUpdateDiscount(input: BulkDiscountInput) {
+    const chunkArray = <T,>(items: T[], size: number): T[][] => {
+      const chunks: T[][] = [];
+      for (let i = 0; i < items.length; i += size) {
+        chunks.push(items.slice(i, i + size));
+      }
+      return chunks;
+    };
+
+    return db.transaction(async (tx) => {
+      const conditions = [];
+
+      if (input.scope === 'selected' && input.productIds) {
+        conditions.push(inArray(products.id, input.productIds));
+      } else if (input.scope === 'category' && input.categoryId) {
+        // Include descendant subcategories so selecting a parent category updates its full subtree.
+        const allCategories = await tx
+          .select({ id: categories.id, parentId: categories.parentId })
+          .from(categories);
+        const childrenByParent = new Map<string, string[]>();
+        for (const cat of allCategories) {
+          if (!cat.parentId) continue;
+          const list = childrenByParent.get(cat.parentId) ?? [];
+          list.push(cat.id);
+          childrenByParent.set(cat.parentId, list);
+        }
+        const categoryIds = [input.categoryId];
+        for (let i = 0; i < categoryIds.length; i++) {
+          const children = childrenByParent.get(categoryIds[i]);
+          if (children) categoryIds.push(...children);
+        }
+        conditions.push(inArray(products.categoryId, categoryIds));
+      }
+
+      if (input.activeOnly) {
+        conditions.push(eq(products.isActive, true));
+      }
+
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+      const targetProducts = await tx
+        .select({ id: products.id, price: products.price })
+        .from(products)
+        .where(whereClause);
+
+      if (targetProducts.length === 0) {
+        return {
+          matchedProducts: 0,
+          updatedProducts: 0,
+          skippedProducts: 0,
+          updatedVariants: 0,
+          skippedVariants: 0,
+        };
+      }
+
+      const targetProductIds = targetProducts.map((p) => p.id);
+      const now = new Date();
+
+      if (input.mode === 'clear') {
+        let updatedVariants = 0;
+        for (const idChunk of chunkArray(targetProductIds, 500)) {
+          await tx
+            .update(products)
+            .set({ salePrice: null, updatedAt: now })
+            .where(inArray(products.id, idChunk));
+          const clearedVariants = await tx
+            .update(productVariants)
+            .set({ salePrice: null, salePriceMinor: null, updatedAt: now })
+            .where(inArray(productVariants.productId, idChunk))
+            .returning({ id: productVariants.id });
+          updatedVariants += clearedVariants.length;
+        }
+        return {
+          matchedProducts: targetProducts.length,
+          updatedProducts: targetProducts.length,
+          skippedProducts: 0,
+          updatedVariants,
+          skippedVariants: 0,
+        };
+      }
+
+      const productUpdates: Array<{ id: string; salePrice: string }> = [];
+      let skippedProducts = 0;
+      for (const product of targetProducts) {
+        const computed = computeBulkDiscountPrice(product.price, input.mode, input.value);
+        if (computed.skipped || !computed.salePrice) {
+          skippedProducts += 1;
+        } else {
+          productUpdates.push({ id: product.id, salePrice: computed.salePrice });
+        }
+      }
+
+      const targetVariants: Array<{ id: string; price: string }> = [];
+      for (const idChunk of chunkArray(targetProductIds, 500)) {
+        const rows = await tx
+          .select({ id: productVariants.id, price: productVariants.price })
+          .from(productVariants)
+          .where(inArray(productVariants.productId, idChunk));
+        targetVariants.push(...rows);
+      }
+
+      const variantUpdates: Array<{ id: string; salePrice: string; salePriceMinor: number }> = [];
+      let skippedVariants = 0;
+      for (const variant of targetVariants) {
+        const computed = computeBulkDiscountPrice(variant.price, input.mode, input.value);
+        if (computed.skipped || !computed.salePrice || computed.salePriceMinor === null) {
+          skippedVariants += 1;
+        } else {
+          variantUpdates.push({
+            id: variant.id,
+            salePrice: computed.salePrice,
+            salePriceMinor: computed.salePriceMinor,
+          });
+        }
+      }
+
+      for (const chunk of chunkArray(productUpdates, 200)) {
+        const saleCases = chunk.map((u) => sql`WHEN ${u.id}::uuid THEN ${u.salePrice}::numeric`);
+        await tx
+          .update(products)
+          .set({
+            salePrice: sql`CASE ${products.id} ${sql.join(saleCases, sql` `)} ELSE ${products.salePrice} END`,
+            updatedAt: now,
+          })
+          .where(inArray(products.id, chunk.map((u) => u.id)));
+      }
+
+      for (const chunk of chunkArray(variantUpdates, 200)) {
+        const saleCases = chunk.map((u) => sql`WHEN ${u.id}::uuid THEN ${u.salePrice}::numeric`);
+        const minorCases = chunk.map((u) => sql`WHEN ${u.id}::uuid THEN ${u.salePriceMinor}::integer`);
+        await tx
+          .update(productVariants)
+          .set({
+            salePrice: sql`CASE ${productVariants.id} ${sql.join(saleCases, sql` `)} ELSE ${productVariants.salePrice} END`,
+            salePriceMinor: sql`CASE ${productVariants.id} ${sql.join(minorCases, sql` `)} ELSE ${productVariants.salePriceMinor} END`,
+            updatedAt: now,
+          })
+          .where(inArray(productVariants.id, chunk.map((u) => u.id)));
+      }
+
+      return {
+        matchedProducts: targetProducts.length,
+        updatedProducts: productUpdates.length,
+        skippedProducts,
+        updatedVariants: variantUpdates.length,
+        skippedVariants,
+      };
+    });
   },
 
   async bulkDeleteCategories(ids: string[]) {
