@@ -4,12 +4,15 @@ import { env } from '../../config/env.js';
 import { sendCreated, sendSuccess } from '../../core/utils/responseHandler.js';
 import { authService } from './auth.service.js';
 import {
-  onboardingSchema,
+  forgotPasswordResetSchema,
+  loginSchema,
   otpChallengeSchema,
   otpRequestSchema,
   otpVerifySchema,
   phoneChangeCompleteSchema,
   phoneChangeRequestSchema,
+  signupOtpRequestSchema,
+  signupVerifySchema,
 } from './auth.schema.js';
 
 const ACCESS_COOKIE_OPTIONS = {
@@ -52,52 +55,89 @@ const requireFlowBinding = (req: Request): string => {
   return value;
 };
 
-const requestOtp = (audience: 'customer' | 'admin') => async (req: Request, res: Response) => {
-  const { phone } = otpRequestSchema.parse(req.body);
-  const binding = newFlowBinding();
-  const result = await authService.requestOtp(phone, audience, binding, context(req));
-  res.cookie('otpFlow', binding, FLOW_COOKIE_OPTIONS);
-  sendCreated(res, result, 'If the number is eligible, an OTP has been sent.');
+const loginWithPassword = (audience: 'customer' | 'admin') => async (req: Request, res: Response) => {
+  const input = loginSchema.parse(req.body);
+  const result = await authService.loginWithPassword(input, audience);
+  setSessionCookies(res, result.accessToken, result.refreshToken);
+  sendSuccess(res, { user: result.user, onboardingRequired: false as const }, 'Signed in successfully.');
 };
 
-const resendOtp = (audience: 'customer' | 'admin') => async (req: Request, res: Response) => {
+const requestForgotPasswordOtp = (audience: 'customer' | 'admin') => async (req: Request, res: Response) => {
+  const { phone } = otpRequestSchema.parse(req.body);
+  const binding = newFlowBinding();
+  const result = await authService.requestForgotPasswordOtp(phone, audience, binding, context(req));
+  res.cookie('otpFlow', binding, FLOW_COOKIE_OPTIONS);
+  sendCreated(res, result, 'If an eligible account exists, an OTP has been sent.');
+};
+
+const resendForgotPasswordOtp = (audience: 'customer' | 'admin') => async (req: Request, res: Response) => {
   const { challengeId } = otpChallengeSchema.parse(req.body);
-  const result = await authService.resendOtp(challengeId, audience, requireFlowBinding(req), context(req));
+  const result = await authService.resendForgotPasswordOtp(challengeId, audience, requireFlowBinding(req), context(req));
   sendSuccess(res, result, 'OTP resend requested.');
 };
 
-const verifyOtp = (audience: 'customer' | 'admin') => async (req: Request, res: Response) => {
+const verifyForgotPasswordOtp = (audience: 'customer' | 'admin') => async (req: Request, res: Response) => {
   const input = otpVerifySchema.parse(req.body);
-  const result = await authService.verifyOtp(input, audience, requireFlowBinding(req));
-  if (!result.onboardingRequired) setSessionCookies(res, result.accessToken, result.refreshToken);
+  const result = await authService.verifyForgotPasswordOtp(input, audience, requireFlowBinding(req));
   res.clearCookie('otpFlow', { ...CLEAR_COOKIE_OPTIONS, sameSite: 'strict', path: '/api/v1/auth' });
-  const safe = result.onboardingRequired
-    ? result
-    : { user: result.user, onboardingRequired: false as const };
-  sendSuccess(res, safe, result.onboardingRequired ? 'Mobile verified. Complete your profile.' : 'Signed in successfully.');
+  sendSuccess(res, result, 'Phone verified. Set your new password.');
 };
 
-const cancelOtp = (audience: 'customer' | 'admin') => async (req: Request, res: Response) => {
+const resetForgotPassword = (audience: 'customer' | 'admin') => async (req: Request, res: Response) => {
+  const input = forgotPasswordResetSchema.parse(req.body);
+  await authService.resetPasswordWithToken(input, audience);
+  sendSuccess(res, null, 'Password updated successfully. Please sign in.');
+};
+
+const cancelForgotPasswordOtp = (audience: 'customer' | 'admin') => async (req: Request, res: Response) => {
   const { challengeId } = otpChallengeSchema.parse(req.body);
-  await authService.cancelOtp(challengeId, audience, requireFlowBinding(req));
+  await authService.cancelForgotPasswordOtp(challengeId, audience, requireFlowBinding(req));
   sendSuccess(res, null, 'OTP session cancelled.');
 };
 
 export const authController = {
-  requestCustomerOtp: requestOtp('customer'),
-  resendCustomerOtp: resendOtp('customer'),
-  verifyCustomerOtp: verifyOtp('customer'),
-  cancelCustomerOtp: cancelOtp('customer'),
-  requestAdminOtp: requestOtp('admin'),
-  resendAdminOtp: resendOtp('admin'),
-  verifyAdminOtp: verifyOtp('admin'),
-  cancelAdminOtp: cancelOtp('admin'),
+  loginCustomer: loginWithPassword('customer'),
+  loginAdmin: loginWithPassword('admin'),
 
-  async onboarding(req: Request, res: Response) {
-    const result = await authService.completeOnboarding(onboardingSchema.parse(req.body));
-    setSessionCookies(res, result.accessToken, result.refreshToken);
-    sendCreated(res, { user: result.user, onboardingRequired: false }, 'Account created successfully.');
+  async requestSignupOtp(req: Request, res: Response) {
+    const input = signupOtpRequestSchema.parse(req.body);
+    const binding = newFlowBinding();
+    const result = await authService.requestSignupOtp(input, binding, context(req));
+    res.cookie('otpFlow', binding, FLOW_COOKIE_OPTIONS);
+    sendCreated(res, result, 'OTP sent to verify your mobile number.');
   },
+
+  async resendSignupOtp(req: Request, res: Response) {
+    const { challengeId } = otpChallengeSchema.parse(req.body);
+    const result = await authService.resendSignupOtp(challengeId, requireFlowBinding(req), context(req));
+    sendSuccess(res, result, 'OTP resend requested.');
+  },
+
+  async verifySignupAndRegister(req: Request, res: Response) {
+    const input = signupVerifySchema.parse(req.body);
+    const result = await authService.verifySignupAndRegister(input, requireFlowBinding(req));
+    setSessionCookies(res, result.accessToken, result.refreshToken);
+    res.clearCookie('otpFlow', { ...CLEAR_COOKIE_OPTIONS, sameSite: 'strict', path: '/api/v1/auth' });
+    sendCreated(res, { user: result.user, onboardingRequired: false as const }, 'Account created successfully.');
+  },
+
+  async cancelSignupOtp(req: Request, res: Response) {
+    const { challengeId } = otpChallengeSchema.parse(req.body);
+    await authService.cancelSignupOtp(challengeId, requireFlowBinding(req));
+    sendSuccess(res, null, 'OTP session cancelled.');
+  },
+
+  requestCustomerForgotPasswordOtp: requestForgotPasswordOtp('customer'),
+  resendCustomerForgotPasswordOtp: resendForgotPasswordOtp('customer'),
+  verifyCustomerForgotPasswordOtp: verifyForgotPasswordOtp('customer'),
+  resetCustomerPassword: resetForgotPassword('customer'),
+  cancelCustomerForgotPasswordOtp: cancelForgotPasswordOtp('customer'),
+
+  requestAdminForgotPasswordOtp: requestForgotPasswordOtp('admin'),
+  resendAdminForgotPasswordOtp: resendForgotPasswordOtp('admin'),
+  verifyAdminForgotPasswordOtp: verifyForgotPasswordOtp('admin'),
+  resetAdminPassword: resetForgotPassword('admin'),
+  cancelAdminForgotPasswordOtp: cancelForgotPasswordOtp('admin'),
 
   async phoneChangeRequest(req: Request, res: Response) {
     const input = phoneChangeRequestSchema.parse(req.body);

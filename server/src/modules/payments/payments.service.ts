@@ -212,30 +212,37 @@ const finalizePayment = async (
           destination: `/admin/orders/${existingOrder.id}`,
         });
       });
-      if (existingOrder.userId) {
-        const [user] = await db
-          .select()
-          .from(users)
-          .where(eq(users.id, existingOrder.userId))
-          .limit(1);
-        if (user?.email)
-          await emailMasterService
-            .enqueue(
-              "payment_failed",
-              user.email,
-              {
-                customerName: user.name,
-                orderNumber: existingOrder.orderNumber,
-              },
-              `payment-failed:${existingOrder.id}:${input.razorpay_payment_id}`,
-              { orderId: existingOrder.id, priority: 20 },
-            )
-            .catch((queueError) =>
-              logger.error(
-                "Payment failure email could not be queued.",
-                queueError,
-              ),
-            );
+      const user = existingOrder.userId
+        ? (
+            await db
+              .select()
+              .from(users)
+              .where(eq(users.id, existingOrder.userId))
+              .limit(1)
+          )[0]
+        : undefined;
+      const failureRecipient = existingOrder.customerEmail || user?.email;
+      if (failureRecipient) {
+        await emailMasterService
+          .enqueue(
+            "payment_failed",
+            failureRecipient,
+            {
+              customerName:
+                user?.name ||
+                (existingOrder.shippingAddress as any)?.fullName ||
+                "Customer",
+              orderNumber: existingOrder.orderNumber,
+            },
+            `payment-failed:${existingOrder.id}:${input.razorpay_payment_id}`,
+            { orderId: existingOrder.id, priority: 20 },
+          )
+          .catch((queueError) =>
+            logger.error(
+              "Payment failure email could not be queued.",
+              queueError,
+            ),
+          );
       }
       throw error;
     }
@@ -433,26 +440,33 @@ const finalizePayment = async (
     let emailRequest:
       | { recipient: string; variables: Record<string, unknown> }
       | undefined;
-    if (order.userId) {
-      const [user] = await tx
-        .select()
-        .from(users)
-        .where(eq(users.id, order.userId))
-        .limit(1);
-      if (user?.email) {
-        emailRequest = {
-          recipient: user.email,
-          variables: {
-            orderNumber: order.orderNumber,
-            customerName: user.name,
-            orderTotal: new Intl.NumberFormat("en-IN", {
-              style: "currency",
-              currency: "INR",
-            }).format(Number(order.total)),
-            orderUrl: `${env.CLIENT_URL}/account/orders/${order.id}`,
-          },
-        };
-      }
+    const user = order.userId
+      ? (
+          await tx
+            .select()
+            .from(users)
+            .where(eq(users.id, order.userId))
+            .limit(1)
+        )[0]
+      : undefined;
+    const customerRecipient = order.customerEmail || user?.email;
+    const customerName =
+      user?.name ||
+      (order.shippingAddress as any)?.fullName ||
+      "Customer";
+    if (customerRecipient) {
+      emailRequest = {
+        recipient: customerRecipient,
+        variables: {
+          orderNumber: order.orderNumber,
+          customerName,
+          orderTotal: new Intl.NumberFormat("en-IN", {
+            style: "currency",
+            currency: "INR",
+          }).format(Number(order.total)),
+          orderUrl: `${env.CLIENT_URL}/account/orders/${order.id}`,
+        },
+      };
     }
 
     return { order: paidOrder, emailRequest, idempotent: false };

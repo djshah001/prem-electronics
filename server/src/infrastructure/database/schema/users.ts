@@ -13,7 +13,7 @@ export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: varchar('name', { length: 100 }).notNull(),
   email: varchar('email', { length: 255 }).unique(),
-  // Retained only as rollback data during the OTP cutover. No route accepts it.
+  // Password hash (scrypt) for mobile-number + password authentication.
   passwordHash: varchar('password_hash', { length: 255 }),
   role: userRoleEnum('role').default('customer').notNull(),
   isVerified: boolean('is_verified').default(false).notNull(),

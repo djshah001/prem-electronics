@@ -23,12 +23,23 @@ const ADMIN_TRANSITIONS: Record<string, Array<'pending' | 'confirmed' | 'process
   cancelled: ['pending', 'confirmed'],
 };
 
-const queueOrderCommunication = async (order: { id: string; userId: string | null; orderNumber: string }, eventKey: EmailEventKey, variables: Record<string, unknown> = {}) => {
-  if (!order.userId) return;
-  const user = await usersRepository.findById(order.userId);
-  if (!user?.email) return;
+const queueOrderCommunication = async (
+  order: { id: string; userId: string | null; orderNumber: string; customerEmail?: string | null },
+  eventKey: EmailEventKey,
+  variables: Record<string, unknown> = {},
+) => {
+  const user = order.userId ? await usersRepository.findById(order.userId) : null;
+  const recipientEmail = order.customerEmail || user?.email;
+  if (!recipientEmail) return;
+  const customerName = user?.name || 'Customer';
   try {
-    await emailMasterService.enqueue(eventKey, user.email, { customerName: user.name, orderNumber: order.orderNumber, ...variables }, `${eventKey}:${order.id}:${String(variables.returnStatus ?? 'once')}`, { orderId: order.id });
+    await emailMasterService.enqueue(
+      eventKey,
+      recipientEmail,
+      { customerName, orderNumber: order.orderNumber, ...variables },
+      `${eventKey}:${order.id}:${String(variables.returnStatus ?? 'once')}`,
+      { orderId: order.id },
+    );
   } catch (error) {
     logger.error('Order communication could not be queued.', { orderId: order.id, eventKey, error });
   }
@@ -39,6 +50,13 @@ export const ordersService = {
     const orderingUser = await usersRepository.findById(userId);
     if (!orderingUser?.onboardingCompletedAt) {
       throw new ForbiddenError('Complete your account profile before checkout.');
+    }
+    const invoiceEmail =
+      input.customerEmail?.trim().toLowerCase() ||
+      orderingUser.email?.trim().toLowerCase() ||
+      null;
+    if (!invoiceEmail) {
+      throw new AppError('Please provide an email address to receive your invoice.', 400);
     }
     await ordersRepository.releaseExpiredReservations();
     // 1. Resolve shipping address. It determines place of supply for the supported ordinary-goods flow.
@@ -139,6 +157,7 @@ export const ordersService = {
         {
           orderNumber,
           userId,
+          customerEmail: invoiceEmail,
           subtotal: String(cart.subtotal),
           discount: String(cart.discount),
           tax: String(cart.tax),
@@ -201,6 +220,12 @@ export const ordersService = {
         })),
         reservationExpiresAt
       );
+      if (!orderingUser.email) {
+        const emailOwner = await usersRepository.findByEmail(invoiceEmail);
+        if (!emailOwner) {
+          await usersRepository.updateProfile(userId, { email: invoiceEmail }).catch(() => undefined);
+        }
+      }
     } catch (error: any) {
       if (String(error?.message).startsWith('INVENTORY_RESERVATION_FAILED:')) {
         throw new AppError('One or more products are no longer available in the requested quantity.', 409);

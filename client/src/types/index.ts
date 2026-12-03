@@ -98,6 +98,12 @@ export type OtpVerifyResponse = AuthResponse | {
   maskedDestination: string;
 };
 
+export interface ResetOtpVerifyResponse {
+  resetToken: string;
+  maskedDestination: string;
+  expiresAt: string;
+}
+
 // ─── Category ────────────────────────────────────────────────────────────────
 export interface Category {
   id: string;

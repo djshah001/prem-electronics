@@ -17,6 +17,7 @@ export const createOrderSchema = z.object({
     country: z.string().default('India'),
   }).optional(),
   couponCode: z.string().optional(),
+  customerEmail: z.string().trim().email('Enter a valid email address for your invoice.').max(255).optional(),
   notes: z.string().max(500).optional(),
   purchaseType: z.enum(['personal', 'company']).default('personal'),
   businessProfileId: z.string().uuid().optional(),
