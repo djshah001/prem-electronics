@@ -200,8 +200,8 @@ export const messageService = {
       maximumFractionDigits: 2,
     }).format(Number(order.total));
     const finalCustomerName = customerName || "Valued Customer";
-    const mediaUrl = getInvoicePublicUrl(order.id);
     const invoiceFilename = `${order.invoiceNumber ?? order.orderNumber}.pdf`;
+    const mediaUrl = getInvoicePublicUrl(order.id, invoiceFilename);
 
     const job = await this.enqueue({
       channel: "whatsapp",

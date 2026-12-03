@@ -110,11 +110,18 @@ export const getInvoicePublicToken = (orderId: string): string => {
     .slice(0, 32);
 };
 
-export const getInvoicePublicUrl = (orderId: string): string => {
+export const getInvoicePublicUrl = (
+  orderId: string,
+  filename = 'invoice.pdf',
+): string => {
   const base = env.SERVER_URL || env.CLIENT_URL.replace(/:5173\/?$/, ':5000');
   const cleanBase = base.replace(/\/+$/, '');
   const token = getInvoicePublicToken(orderId);
-  return `${cleanBase}/api/v1/invoice-master/public/${orderId}/pdf?token=${token}`;
+  const safeFilename = filename.replace(/[^a-zA-Z0-9._-]/g, '');
+  const finalFilename = safeFilename.toLowerCase().endsWith('.pdf')
+    ? safeFilename
+    : `${safeFilename || 'invoice'}.pdf`;
+  return `${cleanBase}/api/v1/invoice-master/public/${orderId}/${token}/${finalFilename}`;
 };
 
 export const invoiceService = {
