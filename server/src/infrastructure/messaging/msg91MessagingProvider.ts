@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import { z } from "zod";
 import { env } from "../../config/env.js";
-import logger from "../../core/logger/logger.js";
 
 export type MessageSubmission = { providerMessageId: string };
 
@@ -155,9 +154,6 @@ export class Msg91MessagingProvider implements MessagingProvider {
         value: input.button.value,
       };
     }
-
-    logger.info("Components", components);
-    logger.info("header", input.header);
 
     return submit("/api/v5/whatsapp/whatsapp-outbound-message/bulk/", {
       integrated_number: env.MSG91_WHATSAPP_INTEGRATED_NUMBER,
