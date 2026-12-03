@@ -17,6 +17,7 @@ import {
   DollarSign,
   Tag,
   Info,
+  Percent,
 } from "lucide-react";
 import { api } from "../../api/axiosClient";
 import { Link } from "react-router-dom";
@@ -157,6 +158,18 @@ export default function ProductManager() {
     Record<number, string>
   >({});
 
+  // Bulk Discount Modal state
+  const [showBulkDiscountModal, setShowBulkDiscountModal] = useState(false);
+  const [discountMode, setDiscountMode] = useState<
+    "percentage" | "flat" | "clear"
+  >("percentage");
+  const [discountValue, setDiscountValue] = useState("10");
+  const [discountScope, setDiscountScope] = useState<
+    "all" | "selected" | "category"
+  >("all");
+  const [discountCategoryId, setDiscountCategoryId] = useState("");
+  const [discountActiveOnly, setDiscountActiveOnly] = useState(false);
+
   const { data, isLoading } = useQuery({
     queryKey: [
       "admin-products",
@@ -266,6 +279,102 @@ export default function ProductManager() {
     },
     onError: (e: any) => toast.error(e?.message || "Bulk deactivation failed"),
   });
+
+  const bulkDiscountMutation = useMutation({
+    mutationFn: (payload: {
+      mode: "percentage" | "flat" | "clear";
+      value?: number;
+      scope: "all" | "selected" | "category";
+      productIds?: string[];
+      categoryId?: string;
+      activeOnly: boolean;
+    }) =>
+      api.post<{
+        matchedProducts: number;
+        updatedProducts: number;
+        skippedProducts: number;
+        updatedVariants: number;
+        skippedVariants: number;
+      }>("/admin/products/bulk-discount", payload),
+    onSuccess: (res) => {
+      const stats = res.data;
+      if (stats.matchedProducts === 0) {
+        toast.info("No matching products found for the selected scope.");
+      } else if (discountMode === "clear") {
+        toast.success(
+          `Discounts cleared on ${stats.updatedProducts} product(s).`,
+        );
+      } else if (stats.skippedProducts > 0) {
+        toast.success(
+          `Discount updated on ${stats.updatedProducts} product(s); ${stats.skippedProducts} skipped because regular price is too low.`,
+        );
+      } else {
+        toast.success(
+          `Discount updated on ${stats.updatedProducts} product(s).`,
+        );
+      }
+      setShowBulkDiscountModal(false);
+      qc.invalidateQueries({ queryKey: ["admin-products"] });
+      qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["product"] });
+    },
+    onError: (e: any) =>
+      toast.error(
+        e?.errors?.[0]?.message || e?.message || "Bulk discount update failed",
+      ),
+  });
+
+  const openBulkDiscount = (defaultScope: "all" | "selected" = "all") => {
+    setDiscountScope(
+      defaultScope === "selected" && selected.size > 0 ? "selected" : "all",
+    );
+    setDiscountMode("percentage");
+    setDiscountValue("10");
+    setDiscountCategoryId("");
+    setDiscountActiveOnly(false);
+    setShowBulkDiscountModal(true);
+  };
+
+  const handleBulkDiscountSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    let numericValue: number | undefined;
+    if (discountMode !== "clear") {
+      numericValue = Number(discountValue);
+      if (isNaN(numericValue) || numericValue <= 0) {
+        toast.error(
+          discountMode === "percentage"
+            ? "Enter a discount percentage greater than 0."
+            : "Enter a flat discount amount greater than ₹0.",
+        );
+        return;
+      }
+      if (discountMode === "percentage" && numericValue >= 100) {
+        toast.error("Discount percentage must be less than 100%.");
+        return;
+      }
+    }
+    if (discountScope === "selected" && selected.size === 0) {
+      toast.error("Select at least one product first.");
+      return;
+    }
+    if (discountScope === "category" && !discountCategoryId) {
+      toast.error("Please select a category.");
+      return;
+    }
+
+    bulkDiscountMutation.mutate({
+      mode: discountMode,
+      ...(numericValue !== undefined ? { value: numericValue } : {}),
+      scope: discountScope,
+      ...(discountScope === "selected"
+        ? { productIds: Array.from(selected) }
+        : {}),
+      ...(discountScope === "category"
+        ? { categoryId: discountCategoryId }
+        : {}),
+      activeOnly: discountActiveOnly,
+    });
+  };
 
   const toggleSelect = (id: string) => {
     setSelected((prev) => {
@@ -767,6 +876,13 @@ export default function ProductManager() {
       ),
       cell: ({ row }) => {
         const p = row.original;
+        const hasDiscount =
+          p.salePrice && Number(p.salePrice) < Number(p.price);
+        const pct = hasDiscount
+          ? Math.round(
+              ((Number(p.price) - Number(p.salePrice)) / Number(p.price)) * 100,
+            )
+          : 0;
         return (
           <div>
             <span className="font-semibold text-foreground">
@@ -775,6 +891,7 @@ export default function ProductManager() {
             {p.salePrice && (
               <span className="block text-xs text-emerald-500 font-medium">
                 Sale: {formatPrice(p.salePrice)}
+                {pct > 0 ? ` (${pct}% OFF)` : ""}
               </span>
             )}
           </div>
@@ -901,13 +1018,23 @@ export default function ProductManager() {
             {meta?.total ?? 0} total products (including archived)
           </p>
         </div>
-        <button
-          id="add-product-btn"
-          onClick={openCreate}
-          className="flex items-center gap-2 px-4 py-2.5 gradient-primary text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all shadow-md"
-        >
-          <Plus className="w-4 h-4" /> Add Product
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            id="bulk-edit-discount-btn"
+            type="button"
+            onClick={() => openBulkDiscount("all")}
+            className="flex items-center gap-2 px-4 py-2.5 bg-card border border-border text-foreground rounded-xl font-semibold text-sm hover:border-primary/60 hover:bg-primary/5 transition-all shadow-xs cursor-pointer"
+          >
+            <Percent className="w-4 h-4 text-primary" /> Bulk Edit Discounts
+          </button>
+          <button
+            id="add-product-btn"
+            onClick={openCreate}
+            className="flex items-center gap-2 px-4 py-2.5 gradient-primary text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all shadow-md cursor-pointer"
+          >
+            <Plus className="w-4 h-4" /> Add Product
+          </button>
+        </div>
       </div>
 
       {/* Table */}
@@ -957,15 +1084,26 @@ export default function ProductManager() {
         onPageChange={setPage}
         actions={
           selected.size > 0 && (
-            <motion.button
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              onClick={() => bulkArchiveMutation.mutate(Array.from(selected))}
-              className="flex items-center gap-2 px-4 py-2 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-xl font-medium text-sm hover:bg-amber-500/20 transition-all"
-            >
-              <Archive className="w-4 h-4" /> Deactivate Selected (
-              {selected.size})
-            </motion.button>
+            <div className="flex flex-wrap items-center gap-2">
+              <motion.button
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                type="button"
+                onClick={() => openBulkDiscount("selected")}
+                className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary border border-primary/20 rounded-xl font-medium text-sm hover:bg-primary/20 transition-all cursor-pointer"
+              >
+                <Percent className="w-4 h-4" /> Edit Discount ({selected.size})
+              </motion.button>
+              <motion.button
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                onClick={() => bulkArchiveMutation.mutate(Array.from(selected))}
+                className="flex items-center gap-2 px-4 py-2 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-xl font-medium text-sm hover:bg-amber-500/20 transition-all cursor-pointer"
+              >
+                <Archive className="w-4 h-4" /> Deactivate Selected (
+                {selected.size})
+              </motion.button>
+            </div>
           )
         }
       />
@@ -1924,6 +2062,310 @@ export default function ProductManager() {
                   : editing
                     ? "Update Product"
                     : "Create Product"}
+              </button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Discount Management Dialog */}
+      <Dialog
+        open={showBulkDiscountModal}
+        onOpenChange={(open) => {
+          if (!open && !bulkDiscountMutation.isPending) {
+            setShowBulkDiscountModal(false);
+          }
+        }}
+      >
+        <DialogContent className="max-w-lg bg-card border-border sm:rounded-2xl p-0 overflow-hidden">
+          <DialogHeader className="p-6 pb-4 border-b border-border bg-card">
+            <DialogTitle className="text-xl font-bold font-['Outfit'] flex items-center gap-2">
+              <Percent className="w-5 h-5 text-primary" />
+              Bulk Discount Management
+            </DialogTitle>
+            <DialogDescription>
+              Set, update, or clear sale discounts across multiple products and
+              their variants at once.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleBulkDiscountSubmit} className="p-6 space-y-5">
+            {/* Scope */}
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                Apply To
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDiscountScope("all")}
+                  className={cn(
+                    "px-3 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer text-center",
+                    discountScope === "all"
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  All Products
+                  {meta?.total !== undefined && (
+                    <span className="block text-[10px] font-normal opacity-80">
+                      ({meta.total} total)
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiscountScope("category")}
+                  className={cn(
+                    "px-3 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer text-center",
+                    discountScope === "category"
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Category
+                  <span className="block text-[10px] font-normal opacity-80">
+                    By collection
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={selected.size === 0}
+                  onClick={() => setDiscountScope("selected")}
+                  className={cn(
+                    "px-3 py-2.5 rounded-xl border text-xs font-semibold transition-all text-center",
+                    selected.size === 0
+                      ? "border-border bg-muted/40 text-muted-foreground/50 cursor-not-allowed"
+                      : discountScope === "selected"
+                        ? "border-primary bg-primary/10 text-primary cursor-pointer"
+                        : "border-border bg-background text-muted-foreground hover:text-foreground cursor-pointer",
+                  )}
+                >
+                  Selected
+                  <span className="block text-[10px] font-normal opacity-80">
+                    ({selected.size} checked)
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {discountScope === "category" && (
+              <div>
+                <label
+                  htmlFor="bulk-discount-category"
+                  className="block text-xs font-semibold text-foreground/80 mb-1"
+                >
+                  Target Category *
+                </label>
+                <select
+                  id="bulk-discount-category"
+                  required
+                  value={discountCategoryId}
+                  onChange={(e) => setDiscountCategoryId(e.target.value)}
+                  className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                >
+                  <option value="">-- Select Category --</option>
+                  {flatCats.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {"— ".repeat(c.depth || 0) + c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Discount Mode */}
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                Discount Action
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDiscountMode("percentage")}
+                  className={cn(
+                    "px-3 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer",
+                    discountMode === "percentage"
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Percentage (%)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiscountMode("flat")}
+                  className={cn(
+                    "px-3 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer",
+                    discountMode === "flat"
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Flat Amount (₹)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiscountMode("clear")}
+                  className={cn(
+                    "px-3 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer",
+                    discountMode === "clear"
+                      ? "border-destructive bg-destructive/10 text-destructive"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Clear Discounts
+                </button>
+              </div>
+            </div>
+
+            {discountMode !== "clear" && (
+              <div className="space-y-3">
+                <FormField
+                  id="bulk-discount-value"
+                  label={
+                    discountMode === "percentage"
+                      ? "Discount Percentage (%)"
+                      : "Flat Discount Amount (₹)"
+                  }
+                  type="number"
+                  step={discountMode === "percentage" ? "0.1" : "1"}
+                  min={discountMode === "percentage" ? "0.1" : "1"}
+                  max={discountMode === "percentage" ? "99" : undefined}
+                  placeholder={
+                    discountMode === "percentage" ? "e.g. 10" : "e.g. 1000"
+                  }
+                  value={discountValue}
+                  onChange={(e) => setDiscountValue(e.target.value)}
+                  required
+                />
+
+                {discountMode === "percentage" && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-muted-foreground mr-1">
+                      Quick set:
+                    </span>
+                    {["5", "10", "15", "20", "25", "30"].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setDiscountValue(preset)}
+                        className={cn(
+                          "px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer",
+                          discountValue === preset
+                            ? "border-primary bg-primary/15 text-primary"
+                            : "border-border bg-muted/40 text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {preset}%
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Active only toggle */}
+            <label className="flex items-center gap-2.5 p-3 rounded-xl bg-muted/30 border border-border cursor-pointer">
+              <input
+                type="checkbox"
+                checked={discountActiveOnly}
+                onChange={(e) => setDiscountActiveOnly(e.target.checked)}
+                className="accent-primary w-4 h-4 rounded"
+              />
+              <div>
+                <span className="text-xs font-semibold text-foreground block">
+                  Apply to active products only
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  Leave unchecked to update all products including inactive/archived ones.
+                </span>
+              </div>
+            </label>
+
+            {/* Live example preview */}
+            {(() => {
+              const samplePrice = Number(products[0]?.price) || 10000;
+              const sampleTitle = products[0]?.title || "Sample Product";
+              const val = Number(discountValue);
+              let previewSale: number | null = samplePrice;
+              let invalidFlat = false;
+              if (discountMode === "clear") {
+                previewSale = null;
+              } else if (discountMode === "percentage") {
+                previewSale =
+                  !isNaN(val) && val > 0 && val < 100
+                    ? Math.round(samplePrice * (1 - val / 100))
+                    : samplePrice;
+              } else {
+                if (!isNaN(val) && val > 0 && samplePrice - val > 0) {
+                  previewSale = samplePrice - val;
+                } else {
+                  invalidFlat = true;
+                }
+              }
+              return (
+                <div className="rounded-xl border border-border bg-muted/25 p-3.5 text-xs space-y-1">
+                  <p className="font-semibold text-foreground">
+                    Example Preview ({sampleTitle})
+                  </p>
+                  {discountMode === "clear" ? (
+                    <p className="text-muted-foreground">
+                      Sale prices will be removed; product sells at regular price{" "}
+                      <span className="font-semibold text-foreground">
+                        {formatPrice(samplePrice)}
+                      </span>
+                      .
+                    </p>
+                  ) : invalidFlat ? (
+                    <p className="text-amber-500">
+                      Products priced at or below {formatPrice(val || 0)} will be
+                      skipped automatically.
+                    </p>
+                  ) : (
+                    <p className="text-muted-foreground">
+                      Regular{" "}
+                      <span className="line-through">
+                        {formatPrice(samplePrice)}
+                      </span>{" "}
+                      → Sale{" "}
+                      <span className="font-bold text-emerald-500">
+                        {formatPrice(previewSale ?? samplePrice)}
+                      </span>
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
+
+            <DialogFooter className="pt-2 flex items-center justify-end gap-3 m-0">
+              <button
+                type="button"
+                disabled={bulkDiscountMutation.isPending}
+                onClick={() => setShowBulkDiscountModal(false)}
+                className="px-4 py-2 bg-muted rounded-xl text-sm font-semibold hover:bg-muted/80 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                id="apply-bulk-discount-btn"
+                type="submit"
+                disabled={bulkDiscountMutation.isPending}
+                className={cn(
+                  "px-5 py-2 rounded-xl text-sm font-semibold shadow hover:opacity-90 transition-all disabled:opacity-60 flex items-center gap-2 cursor-pointer",
+                  discountMode === "clear"
+                    ? "bg-destructive text-destructive-foreground"
+                    : "gradient-primary text-white",
+                )}
+              >
+                {bulkDiscountMutation.isPending && (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                )}
+                {bulkDiscountMutation.isPending
+                  ? "Updating..."
+                  : discountMode === "clear"
+                    ? "Clear Discounts"
+                    : "Apply Bulk Discount"}
               </button>
             </DialogFooter>
           </form>

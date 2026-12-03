@@ -6,6 +6,7 @@ import { cartRepository } from './cart.repository.js';
 import { NotFoundError } from '../../core/errors/appError.js';
 import { env } from '../../config/env.js';
 import { calculateGstPricing } from '../pricing/gstPricing.js';
+import { MAX_CHECKOUT_AMOUNT_INR, isCheckoutPaymentLimitExceeded } from '../pricing/paymentLimit.js';
 
 /** Pricing rules — configurable via environment. Defaults: 18% GST, ₹99 shipping, free >₹999 */
 const SHIPPING_THRESHOLD = env.SHIPPING_FREE_THRESHOLD;
@@ -211,6 +212,8 @@ export const cartService = {
       tax: pricing.taxMinor / 100,
       total: pricing.totalMinor / 100,
       amountMinor: pricing.totalMinor,
+      maxPaymentLimit: MAX_CHECKOUT_AMOUNT_INR,
+      paymentLimitExceeded: isCheckoutPaymentLimitExceeded(pricing.totalMinor),
       taxBreakdown: {
         mode: env.TAX_MODE, policyVersion: env.PRICING_POLICY_VERSION, jurisdiction: pricing.jurisdiction,
         taxableMinor: pricing.taxableMinor, cgstMinor: pricing.cgstMinor, sgstMinor: pricing.sgstMinor,

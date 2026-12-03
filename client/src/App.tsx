@@ -8,7 +8,6 @@ import { ScrollToTop } from './components/layout/ScrollToTop';
 import { AdminSidebar } from './components/layout/AdminSidebar';
 import { AdminHeader } from './components/layout/AdminHeader';
 import { ProtectedRoute, AdminRoute } from './routes/ProtectedRoute';
-import { PromoPopup } from './components/ui/PromoPopup';
 import { ThemeProvider } from './components/ui/ThemeProvider';
 import { BackToTop } from './components/shared/BackToTop';
 
@@ -96,7 +95,6 @@ const StorefrontLayout = () => (
     <ScrollToTop />
     <Navbar />
     <CartDrawer />
-    <PromoPopup />
     <BackToTop />
     <Suspense fallback={<Spinner />}>
       <Outlet />

@@ -6,6 +6,7 @@ import { adminP2Service } from './admin.p2.service.js';
 import {
   analyticsQuerySchema,
   blockCustomerSchema,
+  bulkDiscountSchema,
   customerListQuerySchema,
   customerOrderQuerySchema,
   inventoryListQuerySchema,
@@ -97,6 +98,15 @@ export const adminController = {
     const { ids } = bulkDeleteSchema.parse(req.body);
     const result = await adminService.bulkDeleteProducts(ids);
     sendSuccess(res, result, `${result.archived} products archived.`);
+  },
+
+  async bulkUpdateProductDiscount(req: Request, res: Response) {
+    const input = bulkDiscountSchema.parse(req.body);
+    const result = await adminService.bulkUpdateDiscount(input);
+    const message = input.mode === 'clear'
+      ? `Discounts cleared on ${result.updatedProducts} product(s).`
+      : `Discount updated on ${result.updatedProducts} product(s).`;
+    sendSuccess(res, result, message);
   },
 
   async bulkDeleteCategories(req: Request, res: Response) {

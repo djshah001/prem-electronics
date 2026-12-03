@@ -14,6 +14,7 @@ import { indiaStateCode } from '../pricing/stateCodes.js';
 import { isValidGstin } from '../../infrastructure/gst/gstin.js';
 import { emailMasterService } from '../communications/email.service.js';
 import type { EmailEventKey } from '../communications/emailCatalog.js';
+import { formatInrAmount, isCheckoutPaymentLimitExceeded } from '../pricing/paymentLimit.js';
 
 const ADMIN_TRANSITIONS: Record<string, Array<'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'refunded'>> = {
   processing: ['confirmed'],
@@ -98,6 +99,13 @@ export const ordersService = {
       purchaseType: input.purchaseType,
       placeOfSupplyStateCode,
     }, userId);
+
+    if (isCheckoutPaymentLimitExceeded(cart.amountMinor)) {
+      throw new AppError(
+        `Payment Limit Exceeded: Order total (${formatInrAmount(cart.total)}) exceeds the maximum checkout payment limit of ₹15,00,000 (₹15 Lakhs). Please reduce item quantities or split your order.`,
+        400
+      );
+    }
 
     // 3. Create Razorpay order (amount in paise)
     const amountInPaise = cart.amountMinor;
