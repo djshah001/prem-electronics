@@ -12,7 +12,6 @@ import {
   type MessageDeliveryJob,
 } from "../../infrastructure/database/schema/index.js";
 import { messagingProvider } from "../../infrastructure/messaging/msg91MessagingProvider.js";
-import { getInvoicePublicUrl } from "../invoiceMaster/invoice.service.js";
 
 const stringRecord = (value: Record<string, unknown>): Record<string, string> =>
   Object.fromEntries(
@@ -200,8 +199,6 @@ export const messageService = {
       maximumFractionDigits: 2,
     }).format(Number(order.total));
     const finalCustomerName = customerName || "Valued Customer";
-    const invoiceFilename = `${order.invoiceNumber ?? order.orderNumber}.pdf`;
-    const mediaUrl = getInvoicePublicUrl(order.id, invoiceFilename);
 
     const job = await this.enqueue({
       channel: "whatsapp",
@@ -213,11 +210,6 @@ export const messageService = {
       dedupeKey: `order-confirmed:whatsapp:${order.id}`,
       variables: {
         namespace: env.MSG91_WHATSAPP_ORDER_CONFIRMED_NAMESPACE,
-        header: {
-          type: "document",
-          filename: invoiceFilename,
-          value: mediaUrl,
-        },
         bodyValues: [finalCustomerName, order.orderNumber, formattedTotal],
         button: {
           subtype: "url",
