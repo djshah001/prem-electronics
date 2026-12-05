@@ -47,7 +47,7 @@ const FAQS: FAQItem[] = [
     category: "warranty",
     question: "How do I claim a warranty if an issue arises?",
     answer:
-      "You can visit any authorized brand service center across India with your Prem Electronics tax invoice. You can also contact our support team at support@premelectronics.com to assist with service center documentation.",
+      "You can visit our Prem Electronics store in Vadodara, Gujarat, with your original tax invoice to claim warranty service. Please refer to the Contact Us page on our website for the store's address and location details. Alternatively, you can email our support team at support@premelectronics.com, and we will be happy to assist you with the warranty claim process.",
   },
   {
     category: "payments",
@@ -138,11 +138,10 @@ export default function FAQ() {
               <button
                 key={cat.id}
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl whitespace-nowrap transition-colors ${
-                  isSelected
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl whitespace-nowrap transition-colors ${isSelected
                     ? "bg-primary text-primary-foreground shadow-sm"
                     : "bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                }`}
+                  }`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{cat.label}</span>
@@ -169,9 +168,8 @@ export default function FAQ() {
                   >
                     <span className="pr-4">{faq.question}</span>
                     <ChevronDown
-                      className={`w-4 h-4 shrink-0 transition-transform duration-200 text-muted-foreground ${
-                        isExpanded ? "rotate-180 text-primary" : ""
-                      }`}
+                      className={`w-4 h-4 shrink-0 transition-transform duration-200 text-muted-foreground ${isExpanded ? "rotate-180 text-primary" : ""
+                        }`}
                     />
                   </button>
 

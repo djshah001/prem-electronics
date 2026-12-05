@@ -67,13 +67,44 @@ export const productsRepository = {
       );
     }
     if (categoryId) {
-      const childCategories = await db
-        .select({ id: categories.id })
+      const allCategories = await db
+        .select({ id: categories.id, parentId: categories.parentId, slug: categories.slug })
         .from(categories)
-        .where(eq(categories.parentId, categoryId));
-      if (childCategories.length > 0) {
-        const categoryIds = [categoryId, ...childCategories.map((c) => c.id)];
-        conditions.push(inArray(products.categoryId, categoryIds));
+        .where(eq(categories.isActive, true));
+
+      const childrenByParent = new Map<string, string[]>();
+      for (const cat of allCategories) {
+        if (!cat.parentId) continue;
+        const list = childrenByParent.get(cat.parentId) ?? [];
+        list.push(cat.id);
+        childrenByParent.set(cat.parentId, list);
+      }
+
+      const categoryIds = new Set<string>([categoryId]);
+      const queue = [categoryId];
+      for (let i = 0; i < queue.length; i++) {
+        const children = childrenByParent.get(queue[i]);
+        if (!children) continue;
+        for (const childId of children) {
+          if (!categoryIds.has(childId)) {
+            categoryIds.add(childId);
+            queue.push(childId);
+          }
+        }
+      }
+
+      // Pro Audio & Microphones remains accessible at root/Footer ("Audio") while
+      // Camera Microphones & Audio Adapters is directly under Camera Accessories & Media.
+      const requestedCategory = allCategories.find((c) => c.id === categoryId);
+      if (requestedCategory?.slug === 'pro-audio-microphones') {
+        const cameraMicCategory = allCategories.find((c) => c.slug === 'camera-microphones');
+        if (cameraMicCategory) {
+          categoryIds.add(cameraMicCategory.id);
+        }
+      }
+
+      if (categoryIds.size > 1) {
+        conditions.push(inArray(products.categoryId, [...categoryIds]));
       } else {
         conditions.push(eq(products.categoryId, categoryId));
       }

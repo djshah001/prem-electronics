@@ -8,28 +8,28 @@ import {
   Headphones,
   Heart,
 } from "lucide-react";
-import { useCategories } from "../../hooks/useCategories";
-import { resolveNavCategories } from "../../config/navigationCategories";
+import { useCategories, findCategoryBySlug } from "../../hooks/useCategories";
 
 export const Footer = () => {
   const { categories } = useCategories();
-  const resolved = resolveNavCategories(categories);
 
   // Exact 5 Trending Categories in requested order:
   // Cameras, Camera Lenses, Action Cameras, Gimbal & Stabilizers, Audio
   const trendingSlugs = [
     { name: "Cameras", slug: "cameras" },
     { name: "Camera Lenses", slug: "camera-lenses" },
-    { name: "Action Cameras", slug: "action-cameras" },
-    { name: "Gimbal & Stabilizers", slug: "gimbal-stabilizers" },
-    { name: "Audio", slug: "audio" },
+    { name: "Action Cameras", slug: "action-pocket-cameras" },
+    { name: "Gimbal & Stabilizers", slug: "gimbals-stabilizers" },
+    { name: "Audio", slug: "pro-audio-microphones" },
   ];
 
   const trendingLinks = trendingSlugs.map((t) => {
-    const match = resolved.find((c) => c.slug === t.slug);
+    const match = findCategoryBySlug(categories, t.slug);
     return {
       name: t.name,
-      href: match ? match.href : `/shop?categorySlug=${t.slug}`,
+      href: match
+        ? `/shop?categoryId=${match.id}&categorySlug=${match.slug}`
+        : `/shop?categorySlug=${t.slug}`,
     };
   });
 

@@ -72,6 +72,7 @@ export const SUB_CATEGORY_ORDER: Record<string, number> = {
   "dji-om-series": 9.1,
   "batteries-chargers-grips": 10,
   "memory-cards-readers": 10.1,
+  "pro-audio-microphones": 10.18,
   "camera-microphones": 10.2,
   "lens-converters-adapters": 10.3,
   "photo-printers-consumables": 10.4,
@@ -343,13 +344,26 @@ function FilterPanel({
 
           {visibleParentCategories.map((cat) => {
             const isCatSelected = categoryId === cat.id;
-            const subcategories = (cat.children ?? [])
-              .filter((s) => s.isActive !== false)
-              .sort(
-                (a, b) =>
-                  (SUB_CATEGORY_ORDER[a.slug] ?? 99) -
-                  (SUB_CATEGORY_ORDER[b.slug] ?? 99),
+            const rawChildren = (cat.children ?? []).filter(
+              (s) => s.isActive !== false,
+            );
+            // Make Pro Audio & Microphones also accessible under Camera Accessories & Media
+            if (
+              cat.slug === "camera-accessories-media" &&
+              !rawChildren.some((s) => s.slug === "pro-audio-microphones")
+            ) {
+              const proAudioCat = categories.find(
+                (c) => c.slug === "pro-audio-microphones" && c.isActive !== false,
               );
+              if (proAudioCat) {
+                rawChildren.push(proAudioCat);
+              }
+            }
+            const subcategories = rawChildren.sort(
+              (a, b) =>
+                (SUB_CATEGORY_ORDER[a.slug] ?? 99) -
+                (SUB_CATEGORY_ORDER[b.slug] ?? 99),
+            );
             const hasActiveChild = subcategories.some(
               (s) => s.id === categoryId,
             );
