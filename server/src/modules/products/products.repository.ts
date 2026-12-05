@@ -93,16 +93,6 @@ export const productsRepository = {
         }
       }
 
-      // Pro Audio & Microphones remains accessible at root/Footer ("Audio") while
-      // Camera Microphones & Audio Adapters is directly under Camera Accessories & Media.
-      const requestedCategory = allCategories.find((c) => c.id === categoryId);
-      if (requestedCategory?.slug === 'pro-audio-microphones') {
-        const cameraMicCategory = allCategories.find((c) => c.slug === 'camera-microphones');
-        if (cameraMicCategory) {
-          categoryIds.add(cameraMicCategory.id);
-        }
-      }
-
       if (categoryIds.size > 1) {
         conditions.push(inArray(products.categoryId, [...categoryIds]));
       } else {
@@ -137,7 +127,6 @@ export const productsRepository = {
           'camera-microphones',
           'photo-printers-consumables',
           'lens-converters-adapters',
-          'pro-audio-microphones',
           'camera-accessories-media'
         ) THEN 10
         ELSE 11

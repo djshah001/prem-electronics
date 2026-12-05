@@ -210,13 +210,6 @@ async function appendBrandProducts() {
 
     // Under Camera Accessories & Media
     {
-      name: 'Pro Audio & Microphones',
-      slug: 'pro-audio-microphones',
-      parentSlug: 'camera-accessories-media',
-      description: 'Digital shotgun, wireless, streaming, and XLR microphones for content creators and filmmakers',
-      bannerImage: 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=1200',
-    },
-    {
       name: 'Camera Microphones & Audio Adapters',
       slug: 'camera-microphones',
       parentSlug: 'camera-accessories-media',

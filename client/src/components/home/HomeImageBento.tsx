@@ -110,7 +110,7 @@ const SHOWCASE_IMAGES: BentoItem[] = [
     description:
       "32-bit float internal recording with zero clipping and high-gain transmission.",
     specs: ["32-bit Float", "250m Range"],
-    href: "/shop?categorySlug=pro-audio-microphones",
+    href: "/shop?categorySlug=camera-microphones",
     position: "object-center",
     layout: "col-span-1 sm:col-span-1 lg:col-span-4 lg:row-span-1",
   },

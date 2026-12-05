@@ -20,7 +20,7 @@ export const Footer = () => {
     { name: "Camera Lenses", slug: "camera-lenses" },
     { name: "Action Cameras", slug: "action-pocket-cameras" },
     { name: "Gimbal & Stabilizers", slug: "gimbals-stabilizers" },
-    { name: "Audio", slug: "pro-audio-microphones" },
+    { name: "Audio", slug: "camera-microphones" },
   ];
 
   const trendingLinks = trendingSlugs.map((t) => {
