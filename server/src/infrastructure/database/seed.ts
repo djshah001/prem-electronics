@@ -132,12 +132,6 @@ async function seed() {
       bannerImage: 'https://images.unsplash.com/photo-1574717024653-61fd2cf4d44d?w=1200',
     },
     {
-      name: 'Pro Audio & Microphones',
-      slug: 'pro-audio-microphones',
-      description: 'Digital shotgun, wireless, streaming, and XLR microphones for content creators and filmmakers',
-      bannerImage: 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=1200',
-    },
-    {
       name: 'Camera Accessories & Media',
       slug: 'camera-accessories-media',
       description: 'CFexpress & UHS-II memory cards, batteries, chargers, grips, flashes, and compact photo printers',
@@ -266,11 +260,18 @@ async function seed() {
       bannerImage: 'https://images.unsplash.com/photo-1574717024653-61fd2cf4d44d?w=1200',
     },
 
-    // Under Pro Audio & Microphones
+    // Under Camera Accessories & Media
+    {
+      name: 'Pro Audio & Microphones',
+      slug: 'pro-audio-microphones',
+      parentSlug: 'camera-accessories-media',
+      description: 'Digital shotgun, wireless, streaming, and XLR microphones for content creators and filmmakers',
+      bannerImage: 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=1200',
+    },
     {
       name: 'Camera Microphones & Audio Adapters',
       slug: 'camera-microphones',
-      parentSlug: 'pro-audio-microphones',
+      parentSlug: 'camera-accessories-media',
       description: 'Sony Multi-Interface Shoe digital shotgun, wireless, streaming, and XLR microphones',
       bannerImage: 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=1200',
     },
