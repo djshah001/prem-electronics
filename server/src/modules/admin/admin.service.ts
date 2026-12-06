@@ -10,8 +10,9 @@ import {
   reviews,
 } from '../../infrastructure/database/schema/index.js';
 import { reviewsService } from '../reviews/reviews.service.js';
-import type { BulkDiscountInput } from './admin.schema.js';
+import type { BulkCategoryInput, BulkDiscountInput } from './admin.schema.js';
 import { computeBulkDiscountPrice } from './bulkDiscount.js';
+import { ConflictError } from '../../core/errors/appError.js';
 
 export const adminService = {
   async getDashboardMetrics() {
@@ -237,6 +238,31 @@ export const adminService = {
       .where(inArray(products.id, ids))
       .returning({ id: products.id });
     return { archived: archived.length, ids: archived.map((item) => item.id) };
+  },
+
+  async bulkUpdateProductCategory(input: BulkCategoryInput) {
+    const [targetCategory] = await db
+      .select({ id: categories.id, name: categories.name, isActive: categories.isActive })
+      .from(categories)
+      .where(eq(categories.id, input.categoryId))
+      .limit(1);
+
+    if (!targetCategory || !targetCategory.isActive) {
+      throw new ConflictError('Product category must exist and be active.');
+    }
+
+    const updated = await db
+      .update(products)
+      .set({ categoryId: targetCategory.id, updatedAt: new Date() })
+      .where(inArray(products.id, input.ids))
+      .returning({ id: products.id });
+
+    return {
+      updated: updated.length,
+      ids: updated.map((item) => item.id),
+      categoryId: targetCategory.id,
+      categoryName: targetCategory.name,
+    };
   },
 
   async bulkUpdateDiscount(input: BulkDiscountInput) {

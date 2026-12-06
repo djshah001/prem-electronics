@@ -18,6 +18,7 @@ import {
   Tag,
   Info,
   Percent,
+  FolderTree,
 } from "lucide-react";
 import { api } from "../../api/axiosClient";
 import { Link } from "react-router-dom";
@@ -170,6 +171,10 @@ export default function ProductManager() {
   const [discountCategoryId, setDiscountCategoryId] = useState("");
   const [discountActiveOnly, setDiscountActiveOnly] = useState(false);
 
+  // Bulk Category Modal state
+  const [showBulkCategoryModal, setShowBulkCategoryModal] = useState(false);
+  const [bulkTargetCategoryId, setBulkTargetCategoryId] = useState("");
+
   const { data, isLoading } = useQuery({
     queryKey: [
       "admin-products",
@@ -218,12 +223,18 @@ export default function ProductManager() {
     return list;
   }, [catData]);
 
+  const categoryNameById = useMemo(
+    () => new Map(flatCats.map((c) => [c.id, c.name])),
+    [flatCats],
+  );
+
   const createMutation = useMutation({
     mutationFn: (payload: Record<string, unknown>) =>
       api.post<Product>("/products", payload),
     onSuccess: () => {
       toast.success("Product created successfully!");
       qc.invalidateQueries({ queryKey: ["admin-products"] });
+      qc.invalidateQueries({ queryKey: ["products"] });
       closeModal();
     },
     onError: (e: any) =>
@@ -243,6 +254,8 @@ export default function ProductManager() {
     onSuccess: () => {
       toast.success("Product updated successfully!");
       qc.invalidateQueries({ queryKey: ["admin-products"] });
+      qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["product"] });
       closeModal();
     },
     onError: (e: any) =>
@@ -276,8 +289,31 @@ export default function ProductManager() {
       toast.success(`${selected.size} products deactivated`);
       setSelected(new Set());
       qc.invalidateQueries({ queryKey: ["admin-products"] });
+      qc.invalidateQueries({ queryKey: ["products"] });
     },
     onError: (e: any) => toast.error(e?.message || "Bulk deactivation failed"),
+  });
+
+  const bulkCategoryMutation = useMutation({
+    mutationFn: (payload: { ids: string[]; categoryId: string }) =>
+      api.post<{ updated: number; categoryName: string }>(
+        "/admin/products/bulk-category",
+        payload,
+      ),
+    onSuccess: (res) => {
+      toast.success(
+        `Moved ${res.data.updated} product(s) to "${res.data.categoryName}".`,
+      );
+      setShowBulkCategoryModal(false);
+      setSelected(new Set());
+      qc.invalidateQueries({ queryKey: ["admin-products"] });
+      qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["product"] });
+    },
+    onError: (e: any) =>
+      toast.error(
+        e?.errors?.[0]?.message || e?.message || "Bulk category update failed",
+      ),
   });
 
   const bulkDiscountMutation = useMutation({
@@ -717,8 +753,12 @@ export default function ProductManager() {
       stock,
       lowStockThreshold,
       brand: form.brand?.trim() || null,
-      hsnCode: form.hsnCode?.trim() || undefined,
-      gstRateBps: Number(form.gstRateBps),
+      hsnCode: editing
+        ? form.hsnCode?.trim() || null
+        : form.hsnCode?.trim() || undefined,
+      gstRateBps: Number.isFinite(Number(form.gstRateBps))
+        ? Math.round(Number(form.gstRateBps))
+        : 1800,
       categoryId: form.categoryId,
       isFeatured: Boolean(form.isFeatured),
       isNewArrival: Boolean(form.isNewArrival),
@@ -834,7 +874,11 @@ export default function ProductManager() {
               <p className="font-medium text-foreground line-clamp-1 max-w-[200px]">
                 {p.title}
               </p>
-              <p className="text-xs text-muted-foreground">{p.brand}</p>
+              <p className="text-xs text-muted-foreground">
+                {[p.brand, p.categoryId ? categoryNameById.get(p.categoryId) : null]
+                  .filter(Boolean)
+                  .join(" • ")}
+              </p>
             </div>
           </div>
         );
@@ -1085,6 +1129,18 @@ export default function ProductManager() {
         actions={
           selected.size > 0 && (
             <div className="flex flex-wrap items-center gap-2">
+              <motion.button
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                type="button"
+                onClick={() => {
+                  setBulkTargetCategoryId("");
+                  setShowBulkCategoryModal(true);
+                }}
+                className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary border border-primary/20 rounded-xl font-medium text-sm hover:bg-primary/20 transition-all cursor-pointer"
+              >
+                <FolderTree className="w-4 h-4" /> Change Category ({selected.size})
+              </motion.button>
               <motion.button
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -2366,6 +2422,91 @@ export default function ProductManager() {
                   : discountMode === "clear"
                     ? "Clear Discounts"
                     : "Apply Bulk Discount"}
+              </button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Change Category Dialog */}
+      <Dialog
+        open={showBulkCategoryModal}
+        onOpenChange={(open) => {
+          if (!open && !bulkCategoryMutation.isPending) {
+            setShowBulkCategoryModal(false);
+          }
+        }}
+      >
+        <DialogContent className="max-w-md bg-card border-border sm:rounded-2xl p-0 overflow-hidden">
+          <DialogHeader className="p-6 pb-4 border-b border-border bg-card">
+            <DialogTitle className="text-xl font-bold font-['Outfit'] flex items-center gap-2">
+              <FolderTree className="w-5 h-5 text-primary" />
+              Change Product Category
+            </DialogTitle>
+            <DialogDescription>
+              Move {selected.size} selected product
+              {selected.size === 1 ? "" : "s"} to a new category.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!bulkTargetCategoryId) {
+                toast.error("Please select a category.");
+                return;
+              }
+              bulkCategoryMutation.mutate({
+                ids: Array.from(selected),
+                categoryId: bulkTargetCategoryId,
+              });
+            }}
+            className="p-6 space-y-5"
+          >
+            <div>
+              <label
+                htmlFor="bulk-target-category"
+                className="block text-xs font-semibold text-foreground/80 mb-1.5"
+              >
+                New Category *
+              </label>
+              <select
+                id="bulk-target-category"
+                required
+                value={bulkTargetCategoryId}
+                onChange={(e) => setBulkTargetCategoryId(e.target.value)}
+                className="w-full px-3 py-2.5 bg-background border border-border rounded-xl text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+              >
+                <option value="">-- Select Category --</option>
+                {flatCats.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {"— ".repeat(c.depth || 0) + c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <DialogFooter className="pt-2 flex items-center justify-end gap-3 m-0">
+              <button
+                type="button"
+                disabled={bulkCategoryMutation.isPending}
+                onClick={() => setShowBulkCategoryModal(false)}
+                className="px-4 py-2 bg-muted rounded-xl text-sm font-semibold hover:bg-muted/80 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                id="apply-bulk-category-btn"
+                type="submit"
+                disabled={bulkCategoryMutation.isPending}
+                className="px-5 py-2 gradient-primary text-white rounded-xl text-sm font-semibold shadow hover:opacity-90 transition-all disabled:opacity-60 flex items-center gap-2 cursor-pointer"
+              >
+                {bulkCategoryMutation.isPending && (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                )}
+                {bulkCategoryMutation.isPending
+                  ? "Updating..."
+                  : "Update Category"}
               </button>
             </DialogFooter>
           </form>

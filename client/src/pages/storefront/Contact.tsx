@@ -11,6 +11,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { api } from '../../api/axiosClient';
+import { HoneypotField } from '../../components/shared/HoneypotField';
+import { TurnstileWidget } from '../../components/shared/TurnstileWidget';
+import type { ContactSubmissionPayload, ContactSubmissionResponse } from '../../types';
 
 export default function Contact() {
   const [formData, setFormData] = useState({
@@ -20,21 +24,41 @@ export default function Contact() {
     subject: 'General Inquiry',
     message: '',
   });
+  const [website, setWebsite] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim() || !formData.email.trim() || !formData.message.trim()) {
       toast.error('Please fill in all required fields.');
       return;
     }
+    if (!turnstileToken) {
+      toast.error('Please complete the security verification before submitting.');
+      return;
+    }
+
+    const payload: ContactSubmissionPayload = {
+      name: formData.name.trim(),
+      email: formData.email.trim(),
+      phone: formData.phone.trim() || undefined,
+      subject: formData.subject,
+      message: formData.message.trim(),
+      turnstileToken,
+      website,
+    };
 
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setSubmitted(true);
-      toast.success('Your message has been sent successfully! Our team will get back to you within 24 hours.');
+    setSubmitted(false);
+    try {
+      const response = await api.post<ContactSubmissionResponse>('/contact', payload);
+      setSubmitted(response.data?.submitted ?? true);
+      toast.success(
+        response.message || 'Your message has been sent successfully! Our team will get back to you within 24 hours.',
+      );
       setFormData({
         name: '',
         email: '',
@@ -42,7 +66,17 @@ export default function Contact() {
         subject: 'General Inquiry',
         message: '',
       });
-    }, 600);
+    } catch (error: unknown) {
+      const message =
+        error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+          ? error.message
+          : 'Failed to send your message. Please try again.';
+      toast.error(message);
+    } finally {
+      setLoading(false);
+      setTurnstileToken('');
+      setTurnstileResetKey((prev) => prev + 1);
+    }
   };
 
   return (
@@ -81,21 +115,23 @@ export default function Contact() {
               </h3>
 
               <div className="space-y-4">
-                <a
-                  href="tel:+919876543210"
-                  className="flex items-start gap-4 p-3.5 rounded-xl hover:bg-muted/50 transition-colors group"
-                >
+                <div className="flex items-start gap-4 p-3.5 rounded-xl hover:bg-muted/50 transition-colors group">
                   <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                     <Phone className="w-5 h-5" />
                   </div>
+
                   <div>
-                    <p className="text-xs text-muted-foreground">Call Us Directly</p>
-                    <p className="text-sm font-bold text-foreground group-hover:text-primary transition-colors">
-                      +91 98765 43210
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">Mon – Sat: 10:00 AM – 8:00 PM</p>
+                    <p className="text-xs text-muted-foreground mb-2">Call Us Directly</p>
+
+                    <div className="space-y-2">
+                      <a href="tel:+919876543210" className="block text-sm font-bold text-foreground hover:text-primary transition-colors">+91 98765 43210</a>
+                      <a href="tel:+917874973526" className="block text-sm font-bold text-foreground hover:text-primary transition-colors">+91 78749 73526</a>
+                      <a href="tel:+919723186310" className="block text-sm font-bold text-foreground hover:text-primary transition-colors">+91 97231 86310</a>
+                    </div>
+
+                    <p className="text-[11px] text-muted-foreground mt-2">Mon – Sat: 10:00 AM – 8:00 PM</p>
                   </div>
-                </a>
+                </div>
 
                 <a
                   href="mailto:support@premelectronics.com"
@@ -239,9 +275,14 @@ export default function Contact() {
                   />
                 </div>
 
+                <div>
+                  <HoneypotField value={website} onChange={setWebsite} />
+                  <TurnstileWidget onTokenChange={setTurnstileToken} resetKey={turnstileResetKey} />
+                </div>
+
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || !turnstileToken}
                   className="w-full inline-flex items-center justify-center gap-2 py-3 px-6 rounded-xl bg-primary text-primary-foreground text-sm sm:text-base font-bold hover:bg-primary/90 transition-all disabled:opacity-50 shadow-md"
                 >
                   {loading ? (

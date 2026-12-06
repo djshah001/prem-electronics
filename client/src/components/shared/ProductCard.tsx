@@ -104,14 +104,6 @@ export const ProductCard = ({ product, className }: ProductCardProps) => {
       return;
     }
 
-    if (!user) {
-      toast.info("Please sign in to add items to your cart.");
-      navigate(
-        `/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`,
-      );
-      return;
-    }
-
     addToCart(product);
   };
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bulkDiscountSchema, customerListQuerySchema, transactionListQuerySchema } from './admin.schema.js';
+import { bulkCategorySchema, bulkDiscountSchema, customerListQuerySchema, transactionListQuerySchema } from './admin.schema.js';
 import { computeBulkDiscountPrice } from './bulkDiscount.js';
 
 test('admin list schemas reject malformed paging, repeated values, and untrusted sorts', () => {
@@ -45,4 +45,20 @@ test('computeBulkDiscountPrice computes percentage, flat, and clear prices safel
     salePriceMinor: null,
     skipped: false,
   });
+});
+
+test('bulkCategorySchema validates product IDs and target category UUID', () => {
+  const validUuid = '6f106e5d-4bf8-4592-9ff8-10c75005359b';
+  assert.equal(
+    bulkCategorySchema.safeParse({ ids: [validUuid], categoryId: validUuid }).success,
+    true,
+  );
+  assert.equal(
+    bulkCategorySchema.safeParse({ ids: [], categoryId: validUuid }).success,
+    false,
+  );
+  assert.equal(
+    bulkCategorySchema.safeParse({ ids: [validUuid], categoryId: 'not-a-uuid' }).success,
+    false,
+  );
 });

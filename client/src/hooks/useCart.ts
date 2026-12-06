@@ -1,4 +1,4 @@
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cartItemsAtom, cartDrawerOpenAtom } from '../store/cartAtom';
 import { userAtom } from '../store/userAtom';
@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 type CartProduct = Pick<Product, 'id' | 'title' | 'images' | 'price' | 'salePrice' | 'stock' | 'isActive' | 'slug'>;
 
 export const useCart = () => {
-  const setGuestItems = useSetAtom(cartItemsAtom);
+  const [guestItems, setGuestItems] = useAtom(cartItemsAtom);
   const user = useAtomValue(userAtom);
   const setCartOpen = useSetAtom(cartDrawerOpenAtom);
   const queryClient = useQueryClient();
@@ -50,18 +50,16 @@ export const useCart = () => {
     onSuccess: () => queryClient.setQueryData(['cart'], { success: true, message: '', data: [] }),
   });
 
-  const cartItems = user ? (serverCartResponse?.data ?? []) : [];
+  const cartItems = user ? (serverCartResponse?.data ?? []) : guestItems;
+
+  const matchesIdentifier = (item: CartItem, identifier: string) =>
+    item.variantId === identifier || item.productId === identifier;
 
   const addToCart = (
     product: CartProduct,
     quantity = 1,
     variant?: { id: string; price: string; salePrice?: string | null; stockQuantity: number; sku: string; optionCombinationKey?: string }
   ) => {
-    if (!user) {
-      toast.info('Please sign in to add items to your cart.');
-      return;
-    }
-
     const isAvailable = variant ? (variant.stockQuantity > 0) : (product.isActive && product.stock > 0);
     const availableStock = variant ? variant.stockQuantity : product.stock;
 
@@ -71,6 +69,44 @@ export const useCart = () => {
     }
     if (quantity > availableStock) {
       toast.error(`Only ${availableStock} units available.`);
+      return;
+    }
+
+    if (!user) {
+      const targetKey = variant?.id ?? product.id;
+      const existing = guestItems.find((item) => (item.variantId ?? item.productId) === targetKey);
+      const nextQuantity = Math.min((existing?.quantity ?? 0) + quantity, availableStock, 99);
+      if (existing && nextQuantity === existing.quantity && existing.quantity >= availableStock) {
+        toast.error(`Only ${availableStock} units available.`);
+        return;
+      }
+
+      setGuestItems((prev) => {
+        const current = prev.find((item) => (item.variantId ?? item.productId) === targetKey);
+        if (current) {
+          return prev.map((item) =>
+            (item.variantId ?? item.productId) === targetKey
+              ? { ...item, quantity: Math.min(item.quantity + quantity, availableStock, 99), stock: availableStock }
+              : item
+          );
+        }
+        const newItem: CartItem = {
+          productId: product.id,
+          variantId: variant?.id,
+          title: product.title,
+          image: product.images?.[0],
+          price: variant ? variant.price : product.price,
+          salePrice: (variant ? variant.salePrice : product.salePrice) ?? undefined,
+          quantity: Math.min(quantity, availableStock, 99),
+          slug: product.slug,
+          stock: availableStock,
+        };
+        return [...prev, newItem];
+      });
+
+      toast.success(`${product.title} added to cart!`, {
+        action: { label: 'View Cart', onClick: () => setCartOpen(true) },
+      });
       return;
     }
 
@@ -87,15 +123,33 @@ export const useCart = () => {
   };
 
   const removeFromCart = (identifier: string) => {
-    if (!user) return;
+    if (!user) {
+      setGuestItems((prev) => prev.filter((item) => !matchesIdentifier(item, identifier)));
+      toast.info('Item removed from cart.');
+      return;
+    }
     removeMutation.mutate(identifier);
     toast.info('Item removed from cart.');
   };
 
   const updateQuantity = (identifier: string, quantity: number) => {
-    if (!user) return;
     if (quantity <= 0) {
       removeFromCart(identifier);
+      return;
+    }
+    if (!user) {
+      const existing = guestItems.find((item) => matchesIdentifier(item, identifier));
+      if (existing?.stock !== undefined && quantity > existing.stock) {
+        toast.error(`Only ${existing.stock} item(s) are available.`);
+        return;
+      }
+      setGuestItems((prev) =>
+        prev.map((item) =>
+          matchesIdentifier(item, identifier)
+            ? { ...item, quantity: Math.min(quantity, 99) }
+            : item
+        )
+      );
       return;
     }
     quantityMutation.mutate({ productId: identifier, quantity });

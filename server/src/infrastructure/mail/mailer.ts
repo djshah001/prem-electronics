@@ -13,11 +13,13 @@ export const transporter = nodemailer.createTransport({
 /** Submit already validated, server-rendered content. This result means SMTP acceptance, not inbox delivery. */
 export const sendRenderedEmail = async (input: {
   to: string; subject: string; html: string; text: string;
+  replyTo?: string;
   attachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
   unsubscribeUrl?: string;
 }) => transporter.sendMail({
   from: env.SMTP_FROM.includes('<') ? env.SMTP_FROM : `"Prem Electronics" <${env.SMTP_FROM}>`,
   to: input.to,
+  replyTo: input.replyTo,
   subject: input.subject,
   html: input.html,
   text: input.text,
