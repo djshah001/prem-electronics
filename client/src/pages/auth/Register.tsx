@@ -4,8 +4,10 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, Lock, RefreshCw, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../api/axiosClient';
+import { HoneypotField } from '../../components/shared/HoneypotField';
+import { TurnstileWidget } from '../../components/shared/TurnstileWidget';
 import { useAuth } from '../../hooks/useAuth';
-import type { AuthResponse, OtpChallengeResponse } from '../../types';
+import type { AuthResponse, OtpChallengeResponse, RegisterOtpRequestPayload } from '../../types';
 import { normalizePhoneInput, secondsUntil } from './authHelpers';
 
 type Step = 'form' | 'otp';
@@ -27,6 +29,9 @@ export default function Register() {
   const [gstin, setGstin] = useState('');
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [whatsappConsent, setWhatsappConsent] = useState(false);
+  const [website, setWebsite] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const [challenge, setChallenge] = useState<OtpChallengeResponse | null>(null);
   const [code, setCode] = useState('');
@@ -47,16 +52,21 @@ export default function Register() {
     if (phone.length !== 10) return toast.error('Enter a valid 10-digit Indian mobile number.');
     if (password.length < 8) return toast.error('Password must be at least 8 characters.');
     if (password !== confirmPassword) return toast.error('Passwords do not match.');
+    if (!turnstileToken) return toast.error('Please complete the security verification before continuing.');
+
+    const payload: RegisterOtpRequestPayload = {
+      name: name.trim(),
+      phone: `+91${phone}`,
+      password,
+      email: email.trim() || undefined,
+      turnstileToken,
+      website,
+    };
 
     const generation = ++requestGeneration.current;
     setBusy(true);
     try {
-      const response = await api.post<OtpChallengeResponse>('/auth/register/request-otp', {
-        name: name.trim(),
-        phone: `+91${phone}`,
-        password,
-        email: email.trim() || undefined,
-      });
+      const response = await api.post<OtpChallengeResponse>('/auth/register/request-otp', payload);
       if (generation !== requestGeneration.current) return;
       setChallenge(response.data);
       setCountdown(secondsUntil(response.data.resendAvailableAt));
@@ -68,7 +78,11 @@ export default function Register() {
         toast.error(error?.message ?? 'Could not send verification OTP.');
       }
     } finally {
-      if (generation === requestGeneration.current) setBusy(false);
+      if (generation === requestGeneration.current) {
+        setBusy(false);
+        setTurnstileToken('');
+        setTurnstileResetKey((prev) => prev + 1);
+      }
     }
   };
 
@@ -129,6 +143,7 @@ export default function Register() {
     if (challenge) void api.post('/auth/register/cancel', { challengeId: challenge.challengeId }).catch(() => undefined);
     setChallenge(null);
     setCode('');
+    setTurnstileToken('');
     setStep('form');
     setBusy(false);
   };
@@ -292,8 +307,13 @@ export default function Register() {
                 </span>
               </label>
 
+              <div>
+                <HoneypotField value={website} onChange={setWebsite} />
+                <TurnstileWidget onTokenChange={setTurnstileToken} resetKey={turnstileResetKey} />
+              </div>
+
               <button
-                disabled={busy || name.trim().length < 2 || phone.length !== 10 || password.length < 8 || !confirmPassword}
+                disabled={busy || name.trim().length < 2 || phone.length !== 10 || password.length < 8 || !confirmPassword || !turnstileToken}
                 className="w-full flex items-center justify-center gap-2 py-3 gradient-primary text-white rounded-xl font-bold disabled:opacity-50"
               >
                 {busy ? 'Sending OTP…' : <>Verify mobile & continue <ArrowRight className="w-4 h-4" /></>}

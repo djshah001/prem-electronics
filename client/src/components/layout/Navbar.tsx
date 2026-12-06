@@ -311,13 +311,7 @@ export const Navbar = () => {
   };
 
   const handleCartClick = () => {
-    if (user) {
-      setCartOpen(true);
-    } else {
-      navigate(
-        `/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`,
-      );
-    }
+    setCartOpen(true);
   };
 
   return (
@@ -722,8 +716,8 @@ export const Navbar = () => {
                       ? "bg-white/10 hover:bg-white/20 border-white/15 text-white shadow-xs"
                       : "bg-zinc-100 hover:bg-zinc-200 border-zinc-200 text-zinc-800 hover:text-primary shadow-2xs",
                   )}
-                  aria-label={user ? "Open cart" : "Sign in to view cart"}
-                  title={user ? "Shopping Cart" : "Sign In to View Cart"}
+                  aria-label="Open cart"
+                  title="Shopping Cart"
                 >
                   <ShoppingCart className="w-[17px] h-[17px] text-current transition-transform duration-200 group-hover:-rotate-6" />
                   <AnimatePresence mode="popLayout">

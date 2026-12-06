@@ -4,7 +4,9 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, Lock, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../api/axiosClient';
-import type { OtpChallengeResponse, ResetOtpVerifyResponse } from '../../types';
+import { HoneypotField } from '../../components/shared/HoneypotField';
+import { TurnstileWidget } from '../../components/shared/TurnstileWidget';
+import type { ForgotPasswordOtpRequestPayload, OtpChallengeResponse, ResetOtpVerifyResponse } from '../../types';
 import { normalizePhoneInput, secondsUntil } from './authHelpers';
 
 type Step = 'phone' | 'otp' | 'reset';
@@ -20,6 +22,9 @@ export default function ForgotPassword() {
 
   const [step, setStep] = useState<Step>('phone');
   const [phone, setPhone] = useState('');
+  const [website, setWebsite] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [challenge, setChallenge] = useState<OtpChallengeResponse | null>(null);
   const [code, setCode] = useState('');
   const [countdown, setCountdown] = useState(0);
@@ -40,12 +45,18 @@ export default function ForgotPassword() {
   const requestOtp = async (event: React.FormEvent) => {
     event.preventDefault();
     if (phone.length !== 10) return toast.error('Enter a valid 10-digit Indian mobile number.');
+    if (!turnstileToken) return toast.error('Please complete the security verification before requesting an OTP.');
+
+    const payload: ForgotPasswordOtpRequestPayload = {
+      phone: `+91${phone}`,
+      turnstileToken,
+      website,
+    };
+
     const generation = ++requestGeneration.current;
     setBusy(true);
     try {
-      const response = await api.post<OtpChallengeResponse>(`${endpoints}/request-otp`, {
-        phone: `+91${phone}`,
-      });
+      const response = await api.post<OtpChallengeResponse>(`${endpoints}/request-otp`, payload);
       if (generation !== requestGeneration.current) return;
       setChallenge(response.data);
       setCountdown(secondsUntil(response.data.resendAvailableAt));
@@ -55,7 +66,11 @@ export default function ForgotPassword() {
     } catch (error: any) {
       if (generation === requestGeneration.current) toast.error(error?.message ?? 'Could not request OTP.');
     } finally {
-      if (generation === requestGeneration.current) setBusy(false);
+      if (generation === requestGeneration.current) {
+        setBusy(false);
+        setTurnstileToken('');
+        setTurnstileResetKey((prev) => prev + 1);
+      }
     }
   };
 
@@ -105,6 +120,7 @@ export default function ForgotPassword() {
     if (challenge) void api.post(`${endpoints}/cancel`, { challengeId: challenge.challengeId }).catch(() => undefined);
     setChallenge(null);
     setCode('');
+    setTurnstileToken('');
     setStep('phone');
     setBusy(false);
   };
@@ -177,8 +193,12 @@ export default function ForgotPassword() {
                   />
                 </div>
               </div>
+              <div>
+                <HoneypotField value={website} onChange={setWebsite} />
+                <TurnstileWidget onTokenChange={setTurnstileToken} resetKey={turnstileResetKey} />
+              </div>
               <button
-                disabled={busy || phone.length !== 10}
+                disabled={busy || phone.length !== 10 || !turnstileToken}
                 className="w-full flex items-center justify-center gap-2 py-3 gradient-primary text-white rounded-xl font-bold disabled:opacity-50"
               >
                 {busy ? 'Sending OTP…' : <>Send OTP <ArrowRight className="w-4 h-4" /></>}

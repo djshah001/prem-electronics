@@ -105,6 +105,11 @@ export const bulkDiscountSchema = z.object({
   }
 });
 
+export const bulkCategorySchema = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(500).transform((ids) => [...new Set(ids)]),
+  categoryId: z.string().uuid('A valid category is required.'),
+}).strict();
+
 export type CustomerListQuery = z.infer<typeof customerListQuerySchema>;
 export type CustomerOrderQuery = z.infer<typeof customerOrderQuerySchema>;
 export type TransactionListQuery = z.infer<typeof transactionListQuerySchema>;
@@ -112,3 +117,4 @@ export type ReviewListQuery = z.infer<typeof reviewListQuerySchema>;
 export type InventoryListQuery = z.infer<typeof inventoryListQuerySchema>;
 export type AnalyticsQuery = z.infer<typeof analyticsQuerySchema>;
 export type BulkDiscountInput = z.infer<typeof bulkDiscountSchema>;
+export type BulkCategoryInput = z.infer<typeof bulkCategorySchema>;

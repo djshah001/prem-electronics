@@ -87,7 +87,6 @@ export const CANONICAL_CATEGORIES_CONFIG = [
     slug: 'camera-accessories-media',
     iconName: 'Layers',
     subcategories: [
-      { name: 'Pro Audio & Microphones', slug: 'pro-audio-microphones' },
       { name: 'Camera Microphones & Audio Adapters', slug: 'camera-microphones' },
       { name: 'Memory Cards & Readers', slug: 'memory-cards-readers' },
       { name: 'Batteries, Chargers & Grips', slug: 'batteries-chargers-grips' },
@@ -234,18 +233,6 @@ export const getCategoryIconComponent = (iconName: string) => {
   }
 };
 
-const findBackendCategoryBySlug = (cats: Category[], slug: string): Category | undefined => {
-  for (const cat of cats) {
-    if (!cat) continue;
-    if (cat.slug === slug) return cat;
-    if (Array.isArray(cat.children) && cat.children.length > 0) {
-      const found = findBackendCategoryBySlug(cat.children, slug);
-      if (found) return found;
-    }
-  }
-  return undefined;
-};
-
 /**
  * Dynamically resolves category hierarchy with subcategories from the backend.
  * When backendCategories are provided, it automatically extracts all root categories
@@ -255,15 +242,9 @@ const findBackendCategoryBySlug = (cats: Category[], slug: string): Category | u
  */
 export const resolveNavCategories = (backendCategories: Category[]): CategoryConfig[] => {
   if (Array.isArray(backendCategories) && backendCategories.length > 0) {
-    // Top-level categories have parentId === null or undefined; exclude pro-audio-microphones
-    // so it only appears under Camera Accessories & Media and not separately in All Categories.
-    const rootCats = backendCategories.filter(
-      (c) => !c.parentId && c.slug !== 'pro-audio-microphones'
-    );
-    const sourceRoots =
-      rootCats.length > 0
-        ? rootCats
-        : backendCategories.filter((c) => c.slug !== 'pro-audio-microphones');
+    // Top-level categories have parentId === null or undefined
+    const rootCats = backendCategories.filter((c) => !c.parentId);
+    const sourceRoots = rootCats.length > 0 ? rootCats : backendCategories;
 
     return sourceRoots.map((backendCat) => {
       // Find matching canonical category for icon name fallback
@@ -311,28 +292,6 @@ export const resolveNavCategories = (backendCategories: Category[]): CategoryCon
             slug: sub.slug,
             href: `/shop?categorySlug=${sub.slug}`,
           }));
-        }
-      }
-
-      // Do not nest Camera Microphones & Audio Adapters under Pro Audio & Microphones
-      if (backendCat.slug === 'pro-audio-microphones') {
-        subcategories = subcategories.filter((sub) => sub.slug !== 'camera-microphones');
-      }
-
-      // Make Pro Audio & Microphones and Camera Microphones & Audio Adapters directly accessible under Camera Accessories & Media
-      if (backendCat.slug === 'camera-accessories-media') {
-        for (const extraSlug of ['camera-microphones', 'pro-audio-microphones']) {
-          if (!subcategories.some((sub) => sub.slug === extraSlug)) {
-            const match = findBackendCategoryBySlug(backendCategories, extraSlug);
-            if (match && match.isActive !== false) {
-              subcategories.push({
-                name: match.name,
-                slug: match.slug,
-                id: match.id,
-                href: `/shop?categoryId=${match.id}&categorySlug=${match.slug}`,
-              });
-            }
-          }
         }
       }
 

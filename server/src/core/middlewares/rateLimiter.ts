@@ -57,3 +57,16 @@ export const paymentLimiter = rateLimit({
   },
 });
 
+/** Contact form limiter — 10 submissions per 15 minutes per IP */
+export const contactLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => req.method === 'OPTIONS',
+  message: {
+    success: false,
+    message: 'Too many contact inquiries from this IP, please try again after 15 minutes.',
+  },
+});
+

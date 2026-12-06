@@ -31,6 +31,7 @@ router.delete('/reviews/:reviewId/reject', asyncHandler(adminController.rejectRe
 // Bulk Actions Endpoints
 router.post('/products/bulk-delete', asyncHandler(adminController.bulkDeleteProducts));
 router.post('/products/bulk-discount', asyncHandler(adminController.bulkUpdateProductDiscount));
+router.post('/products/bulk-category', asyncHandler(adminController.bulkUpdateProductCategory));
 router.post('/categories/bulk-delete', asyncHandler(adminController.bulkDeleteCategories));
 router.post('/orders/bulk-delete', asyncHandler(adminController.bulkDeleteOrders));
 

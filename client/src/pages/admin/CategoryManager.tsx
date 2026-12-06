@@ -107,6 +107,9 @@ export default function CategoryManager() {
     qc.invalidateQueries({ queryKey: ['admin-categories'] });
     qc.invalidateQueries({ queryKey: ['categories-flat'] });
     qc.invalidateQueries({ queryKey: ['categories'] });
+    qc.invalidateQueries({ queryKey: ['admin-products'] });
+    qc.invalidateQueries({ queryKey: ['products'] });
+    qc.invalidateQueries({ queryKey: ['product'] });
   };
 
   const openCreate = () => { setForm(EMPTY_FORM); setEditing(null); setShowModal(true); };
@@ -122,9 +125,9 @@ export default function CategoryManager() {
     const payload = {
       name: form.name.trim(),
       slug: form.slug.trim(),
-      description: form.description?.trim() || undefined,
-      bannerImage: form.bannerImage?.trim() || undefined,
-      parentId: form.parentId?.trim() || undefined,
+      description: form.description?.trim() || null,
+      bannerImage: form.bannerImage?.trim() || null,
+      parentId: form.parentId?.trim() || null,
       isActive: form.isActive,
     };
     if (editing) {
@@ -324,7 +327,16 @@ export default function CategoryManager() {
                   <input
                     required
                     value={form.name}
-                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value, slug: slugify(e.target.value) }))}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setForm((f) => ({
+                        ...f,
+                        name: val,
+                        ...(!editing || f.slug === slugify(f.name)
+                          ? { slug: slugify(val) }
+                          : {}),
+                      }));
+                    }}
                     className="w-full px-3 py-2.5 bg-background border border-border rounded-xl text-sm focus:outline-none focus:border-primary/50"
                     placeholder="e.g. Smartphones"
                     id="cat-name-input"

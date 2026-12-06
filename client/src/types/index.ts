@@ -104,6 +104,34 @@ export interface ResetOtpVerifyResponse {
   expiresAt: string;
 }
 
+export interface SpamProtectionFields {
+  turnstileToken: string;
+  website: string;
+}
+
+export interface ContactSubmissionPayload extends SpamProtectionFields {
+  name: string;
+  email: string;
+  phone?: string;
+  subject: string;
+  message: string;
+}
+
+export interface ContactSubmissionResponse {
+  submitted: boolean;
+}
+
+export interface RegisterOtpRequestPayload extends SpamProtectionFields {
+  name: string;
+  phone: string;
+  password: string;
+  email?: string;
+}
+
+export interface ForgotPasswordOtpRequestPayload extends SpamProtectionFields {
+  phone: string;
+}
+
 // ─── Category ────────────────────────────────────────────────────────────────
 export interface Category {
   id: string;
@@ -192,6 +220,7 @@ export interface CartItem {
   salePrice?: string;
   quantity: number;
   slug: string;
+  stock?: number;
   variantId?: string;
   variantSnapshot?: Record<string, unknown>;
 }

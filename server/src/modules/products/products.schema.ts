@@ -19,8 +19,8 @@ const optionalNullableText = (max: number) => z.string().max(max).nullish().tran
 export const productAttributesSchema = z
   .array(
     z.object({
-      name: z.string().min(1, 'Attribute name is required').max(100).transform((s) => s.trim()),
-      value: z.string().min(1, 'Attribute value is required').max(100).transform((s) => s.trim()),
+      name: z.string().min(1, 'Attribute name is required').max(150).transform((s) => s.trim()),
+      value: z.string().min(1, 'Attribute value is required').max(500).transform((s) => s.trim()),
     })
   )
   .max(50, 'Maximum 50 attributes allowed')
@@ -51,7 +51,7 @@ export const createProductSchema = z.object({
   salePrice: z.number().positive().nullish(),
   stock: z.number().int().min(0).default(0),
   lowStockThreshold: z.number().int().min(0).default(5),
-  images: z.array(z.string().min(1).max(2048)).max(10).default([]),
+  images: z.array(z.string().min(1).max(2048)).max(30).default([]),
   tags: z.array(z.string()).default([]),
   attributes: productAttributesSchema,
   barcode: z.string().max(100).nullish().transform((v) => (v && v.trim() !== '' ? v.trim() : null)),
@@ -78,7 +78,7 @@ export const updateProductSchema = z.object({
   salePrice: z.number().positive().nullish(),
   stock: z.number().int().min(0).optional(),
   lowStockThreshold: z.number().int().min(0).optional(),
-  images: z.array(z.string().min(1).max(2048)).max(10).optional(),
+  images: z.array(z.string().min(1).max(2048)).max(30).optional(),
   tags: z.array(z.string()).optional(),
   attributes: productAttributesSchema.optional(),
   barcode: optionalNullableText(100),

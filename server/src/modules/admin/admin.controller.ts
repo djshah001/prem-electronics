@@ -6,6 +6,7 @@ import { adminP2Service } from './admin.p2.service.js';
 import {
   analyticsQuerySchema,
   blockCustomerSchema,
+  bulkCategorySchema,
   bulkDiscountSchema,
   customerListQuerySchema,
   customerOrderQuerySchema,
@@ -107,6 +108,12 @@ export const adminController = {
       ? `Discounts cleared on ${result.updatedProducts} product(s).`
       : `Discount updated on ${result.updatedProducts} product(s).`;
     sendSuccess(res, result, message);
+  },
+
+  async bulkUpdateProductCategory(req: Request, res: Response) {
+    const input = bulkCategorySchema.parse(req.body);
+    const result = await adminService.bulkUpdateProductCategory(input);
+    sendSuccess(res, result, `Category updated on ${result.updated} product(s).`);
   },
 
   async bulkDeleteCategories(req: Request, res: Response) {

@@ -470,13 +470,6 @@ export default function ProductDetails() {
 
   const handleAddToCart = () => {
     if (!product) return;
-    if (!user) {
-      toast.info("Please sign in to add items to your cart.");
-      navigate(
-        `/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`,
-      );
-      return;
-    }
     addToCart(product, quantity, selectedVariant);
   };
 
