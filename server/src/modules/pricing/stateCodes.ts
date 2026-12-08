@@ -6,4 +6,38 @@ const INDIA_STATE_CODES: Record<string, string> = {
   'andaman and nicobar islands': '35', telangana: '36', ladakh: '38',
 };
 
-export const indiaStateCode = (state: string) => INDIA_STATE_CODES[state.trim().toLowerCase()];
+const STATE_ALIASES: Record<string, string> = {
+  gj: '24',
+  gujrat: '24',
+  mh: '27',
+  dl: '07',
+  'new delhi': '07',
+  'nct of delhi': '07',
+  ka: '29',
+  tn: '33',
+  rj: '08',
+  up: '09',
+  mp: '23',
+  wb: '19',
+  ap: '37',
+  ts: '36',
+  pb: '03',
+  hr: '06',
+  br: '10',
+  kl: '32',
+};
+
+const VALID_STATE_CODES = new Set(Object.values(INDIA_STATE_CODES));
+
+export const indiaStateCode = (state: string): string | undefined => {
+  const cleaned = state
+    .trim()
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return undefined;
+  if (VALID_STATE_CODES.has(cleaned)) return cleaned;
+  return INDIA_STATE_CODES[cleaned] ?? STATE_ALIASES[cleaned];
+};

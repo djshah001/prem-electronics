@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import { clsx } from 'clsx';
 
 const RAZORPAY_KEY = import.meta.env.VITE_RAZORPAY_KEY_ID || '';
-const MAX_CHECKOUT_PAYMENT_LIMIT = 1_500_000; // ₹15 Lakhs maximum single-order payment limit
+const MAX_CHECKOUT_PAYMENT_LIMIT = 500_000; // ₹5 Lakhs maximum single-order payment limit
 
 const loadRazorpay = (): Promise<boolean> => {
   return new Promise((resolve) => {
@@ -86,13 +86,22 @@ export default function Checkout() {
     if (!selectedBusinessId && businesses.length > 0) setSelectedBusinessId(businesses.find((business) => business.isDefault)?.id ?? businesses[0].id);
   }, [businesses, selectedBusinessId]);
 
+  const selectedSavedAddress = useMemo(
+    () => addresses.find((a) => a.id === selectedAddressId),
+    [addresses, selectedAddressId],
+  );
+  const activeShippingState = (
+    useNewAddress || !selectedAddressId ? newAddress.state : (selectedSavedAddress?.state ?? '')
+  ).trim();
+
   // Cart validation
   const validateMutation = useMutation({
-    mutationFn: (code?: string) =>
+    mutationFn: (params?: { code?: string; state?: string }) =>
       api.post<CartValidationResult>('/cart/validate', {
         items: cartItems.map((i) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity })),
-        couponCode: code || undefined,
+        couponCode: params?.code || undefined,
         purchaseType,
+        placeOfSupplyState: params?.state || undefined,
       }),
   });
 
@@ -120,17 +129,27 @@ export default function Checkout() {
   // Apply coupon
   const handleApplyCoupon = () => {
     const code = couponCode.trim().toUpperCase();
-    validateMutation.mutate(code, {
-      onSuccess: () => { setAppliedCoupon(code); toast.success(`Coupon "${code}" applied!`); },
-      onError: (error: { message?: string }) => toast.error(error.message ?? 'Coupon could not be applied.'),
-    });
+    validateMutation.mutate(
+      { code, state: activeShippingState || undefined },
+      {
+        onSuccess: () => { setAppliedCoupon(code); toast.success(`Coupon "${code}" applied!`); },
+        onError: (error: { message?: string }) => toast.error(error.message ?? 'Coupon could not be applied.'),
+      },
+    );
   };
 
   useEffect(() => {
-    if (cartItems.length > 0) validateMutation.mutate(appliedCoupon || undefined);
-    // Recalculate whenever the authoritative cart changes.
+    if (cartItems.length === 0) return;
+    const timer = window.setTimeout(() => {
+      validateMutation.mutate({
+        code: appliedCoupon || undefined,
+        state: activeShippingState || undefined,
+      });
+    }, 150);
+    return () => window.clearTimeout(timer);
+    // Recalculate whenever the authoritative cart, coupon, purchase type, or delivery state changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartItems, appliedCoupon, purchaseType]);
+  }, [cartItems, appliedCoupon, purchaseType, activeShippingState]);
 
   const handleCheckout = async () => {
     if (!user) { navigate('/login'); return; }
@@ -303,7 +322,7 @@ export default function Checkout() {
                   {formatPrice(effectiveTotal)}
                 </strong>
                 , which exceeds our maximum single-order payment limit of{' '}
-                <strong className="text-foreground">₹15,00,000 (₹15 Lakhs)</strong>{' '}
+                <strong className="text-foreground">₹5,00,000 (₹5 Lakhs)</strong>{' '}
                 by <strong className="text-red-500">{formatPrice(excessAmount)}</strong>.
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs">
@@ -482,23 +501,77 @@ export default function Checkout() {
               ))}
             </div>
 
+            <div className="mb-4 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs text-foreground">
+              <strong className="font-semibold text-primary">Prices Inclusive of 18% GST:</strong>{' '}
+              <span className="text-muted-foreground">
+                All listed product prices already include 18% GST. No extra GST is added at checkout.
+              </span>
+            </div>
+
             <div className="border-t border-border pt-4 space-y-2">
               {cart ? (
                 <>
-                  <div className="flex justify-between text-sm"><span className="text-muted-foreground">Subtotal</span><span>{formatPrice(cart.subtotal)}</span></div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Subtotal (Incl. 18% GST)</span>
+                    <span>{formatPrice(cart.subtotal)}</span>
+                  </div>
                   {cart.discount > 0 && <div className="flex justify-between text-sm text-green-400"><span>Discount</span><span>-{formatPrice(cart.discount)}</span></div>}
                   <div className="flex justify-between text-sm"><span className="text-muted-foreground flex items-center gap-1"><Truck className="w-3.5 h-3.5" /> Shipping</span><span>{cart.shipping === 0 ? <span className="text-green-400">FREE</span> : formatPrice(cart.shipping)}</span></div>
-                  <div className="flex justify-between text-sm"><span className="text-muted-foreground">GST ({cart.taxBreakdown.mode})</span><span>{formatPrice(cart.tax)}</span></div>
-                  {cart.taxBreakdown.cgstMinor > 0 && <div className="flex justify-between text-xs text-muted-foreground"><span>CGST</span><span>{formatPrice(cart.taxBreakdown.cgstMinor / 100)}</span></div>}
-                  {cart.taxBreakdown.sgstMinor > 0 && <div className="flex justify-between text-xs text-muted-foreground"><span>SGST / UTGST</span><span>{formatPrice(cart.taxBreakdown.sgstMinor / 100)}</span></div>}
-                  {cart.taxBreakdown.igstMinor > 0 && <div className="flex justify-between text-xs text-muted-foreground"><span>IGST</span><span>{formatPrice(cart.taxBreakdown.igstMinor / 100)}</span></div>}
-                  <div className="flex justify-between text-base font-bold pt-2 border-t border-border mt-2">
-                    <span>Total</span>
+                  <div className="mt-2 rounded-xl border border-border/80 bg-muted/30 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-foreground">GST Breakdown (Included)</span>
+                      <span className="text-[11px] font-medium text-primary">
+                        {!activeShippingState
+                          ? 'Awaiting delivery state'
+                          : cart.taxBreakdown.jurisdiction === 'intra_state'
+                            ? 'Gujarat · CGST + SGST'
+                            : `${activeShippingState} · IGST`}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-xs text-muted-foreground">
+                      <span>Taxable Value</span>
+                      <span>{formatPrice(cart.taxBreakdown.taxableMinor / 100)}</span>
+                    </div>
+                    {cart.taxBreakdown.jurisdiction === 'intra_state' ? (
+                      <>
+                        <div className="flex justify-between text-xs text-muted-foreground">
+                          <span>CGST (9%)</span>
+                          <span>{formatPrice(cart.taxBreakdown.cgstMinor / 100)}</span>
+                        </div>
+                        <div className="flex justify-between text-xs text-muted-foreground">
+                          <span>SGST (9%)</span>
+                          <span>{formatPrice(cart.taxBreakdown.sgstMinor / 100)}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex justify-between text-xs text-muted-foreground">
+                        <span>IGST (18%)</span>
+                        <span>{formatPrice(cart.taxBreakdown.igstMinor / 100)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-xs font-semibold text-foreground pt-1 border-t border-border/60">
+                      <span>Total GST Included</span>
+                      <span>{formatPrice(cart.tax)}</span>
+                    </div>
+                  </div>
+                  <div className="flex justify-between items-baseline text-base font-bold pt-2 border-t border-border mt-2">
+                    <div>
+                      <span>Final Payable Total</span>
+                      <p className="text-[11px] font-normal text-muted-foreground">
+                        Includes {formatPrice(cart.tax)} GST (no duplicate tax)
+                      </p>
+                    </div>
                     <span className="gradient-text text-lg">{formatPrice(cart.total)}</span>
                   </div>
                 </>
               ) : (
-                <button onClick={() => validateMutation.mutate()}
+                <button
+                  onClick={() =>
+                    validateMutation.mutate({
+                      code: appliedCoupon || undefined,
+                      state: activeShippingState || undefined,
+                    })
+                  }
                   className="w-full py-2 text-sm text-primary border border-primary/30 rounded-lg hover:bg-primary/10 transition-colors">
                   {validateMutation.isPending ? 'Calculating...' : 'Calculate Total'}
                 </button>
@@ -515,7 +588,7 @@ export default function Checkout() {
                   <span>Payment Limit Exceeded</span>
                 </div>
                 <p className="text-muted-foreground leading-relaxed">
-                  Online checkout is capped at <strong className="text-foreground">₹15,00,000 (₹15 Lakhs)</strong> per order.
+                  Online checkout is capped at <strong className="text-foreground">₹5,00,000 (₹5 Lakhs)</strong> per order.
                   Please reduce quantities or split this order into separate purchases.
                 </p>
                 <div className="pt-1 border-t border-red-500/20 space-y-1 text-muted-foreground">
@@ -563,7 +636,7 @@ export default function Checkout() {
               {isPaymentLimitExceeded ? (
                 <>
                   <AlertTriangle className="w-4 h-4 text-red-500" />
-                  Payment Limit Exceeded (Max ₹15 Lakhs)
+                  Payment Limit Exceeded (Max ₹5 Lakhs)
                 </>
               ) : (
                 <>

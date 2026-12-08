@@ -150,6 +150,93 @@ const formatBuyerAddressLines = (addr: any): string[] => {
   ].filter(Boolean);
 };
 
+export type InvoiceSummaryBreakdown = {
+  isInterstate: boolean;
+  totalQty: number;
+  totalTaxableMinor: number;
+  cgstMinor: number;
+  sgstMinor: number;
+  igstMinor: number;
+  shippingMinor: number;
+  discountMinor: number;
+  roundOffMinor: number;
+  grandTotalMinor: number;
+  cgstLabel: string;
+  sgstLabel: string;
+  igstLabel: string;
+};
+
+const formatPct = (pct: number): string =>
+  Number.isInteger(pct) ? String(pct) : pct.toFixed(1);
+
+export const computeInvoiceSummary = (
+  data: InvoiceRenderData,
+): InvoiceSummaryBreakdown => {
+  let totalQty = 0;
+  let totalTaxableMinor = 0;
+  let totalCgstMinor = 0;
+  let totalSgstMinor = 0;
+  let totalIgstMinor = 0;
+
+  for (const item of data.items) {
+    totalQty += item.quantity;
+    const taxableMinor =
+      item.taxableMinor || Math.round(item.priceAtPurchase * item.quantity * 100);
+    totalTaxableMinor += taxableMinor;
+    totalCgstMinor += item.cgstMinor ?? 0;
+    totalSgstMinor += item.sgstMinor ?? 0;
+    totalIgstMinor += item.igstMinor ?? 0;
+  }
+
+  const taxSnap = data.order.taxSnapshot ?? {};
+  const cgstMinor = taxSnap.cgstMinor ?? totalCgstMinor;
+  const sgstMinor = taxSnap.sgstMinor ?? totalSgstMinor;
+  const igstMinor = taxSnap.igstMinor ?? totalIgstMinor;
+  const shippingMinor = Number.isFinite(Number(data.order.shipping))
+    ? Math.round(Number(data.order.shipping) * 100)
+    : 0;
+  const discountMinor = Number.isFinite(Number(data.order.discount))
+    ? Math.round(Number(data.order.discount) * 100)
+    : 0;
+
+  const isInterstate = taxSnap.jurisdiction === "inter_state" || igstMinor > 0;
+  const computedTotalMinor =
+    totalTaxableMinor + cgstMinor + sgstMinor + igstMinor + shippingMinor;
+  const grandTotalMinor =
+    Number.isFinite(data.order.amountMinor) && data.order.amountMinor > 0
+      ? data.order.amountMinor
+      : computedTotalMinor;
+  const roundOffMinor = grandTotalMinor - computedTotalMinor;
+
+  const distinctRates = Array.from(
+    new Set(
+      data.items
+        .map((item) => item.gstRateBps)
+        .filter((rate) => Number.isFinite(rate) && rate > 0),
+    ),
+  );
+  const totalRatePct = distinctRates.length === 1 ? distinctRates[0] / 100 : null;
+
+  return {
+    isInterstate,
+    totalQty,
+    totalTaxableMinor,
+    cgstMinor,
+    sgstMinor,
+    igstMinor,
+    shippingMinor,
+    discountMinor,
+    roundOffMinor,
+    grandTotalMinor,
+    cgstLabel:
+      totalRatePct !== null ? `CGST (${formatPct(totalRatePct / 2)}%)` : "CGST",
+    sgstLabel:
+      totalRatePct !== null ? `SGST (${formatPct(totalRatePct / 2)}%)` : "SGST",
+    igstLabel:
+      totalRatePct !== null ? `IGST (${formatPct(totalRatePct)}%)` : "IGST",
+  };
+};
+
 export async function renderInvoicePdf(
   data: InvoiceRenderData,
 ): Promise<{ buffer: Buffer; pageCount: number }> {
@@ -377,15 +464,15 @@ export async function renderInvoicePdf(
     { key: "qty", label: "Quantity", w: 54, align: "right" as const },
     {
       key: "rateIncl",
-      label: "Rate\n(Incl. of Tax)",
+      label: "Price\n(Incl. GST)",
       w: 62,
       align: "right" as const,
     },
-    { key: "rate", label: "Rate", w: 62, align: "right" as const },
+    { key: "rate", label: "Taxable\nRate", w: 62, align: "right" as const },
     { key: "per", label: "per", w: 26, align: "center" as const },
     {
       key: "amount",
-      label: "Amount",
+      label: "Taxable\nValue",
       w: width - (22 + 175 + 54 + 54 + 62 + 62 + 26),
       align: "right" as const,
     },
@@ -408,27 +495,19 @@ export async function renderInvoicePdf(
   const tableBodyTop = y + tableHeaderH;
   y = tableBodyTop + 4;
 
-  let totalQty = 0;
-  let totalTaxableMinor = 0;
-  let totalCgstMinor = 0;
-  let totalSgstMinor = 0;
-  let totalIgstMinor = 0;
+  const summary = computeInvoiceSummary(data);
 
   data.items.forEach((item, idx) => {
     const qty = item.quantity;
-    totalQty += qty;
     const taxableMinor =
       item.taxableMinor || Math.round(item.priceAtPurchase * qty * 100);
-    const unitTaxableMinor =
-      item.unitPriceMinor || Math.round(taxableMinor / Math.max(qty, 1));
-    const rateInclMinor = Math.round(
-      unitTaxableMinor * (1 + (item.gstRateBps ?? 0) / 10000),
-    );
-
-    totalTaxableMinor += taxableMinor;
-    totalCgstMinor += item.cgstMinor ?? 0;
-    totalSgstMinor += item.sgstMinor ?? 0;
-    totalIgstMinor += item.igstMinor ?? 0;
+    const unitTaxableMinor = Math.round(taxableMinor / Math.max(qty, 1));
+    const lineTaxMinor =
+      (item.cgstMinor ?? 0) + (item.sgstMinor ?? 0) + (item.igstMinor ?? 0);
+    const rateInclMinor =
+      item.priceAtPurchase > 0
+        ? Math.round(item.priceAtPurchase * 100)
+        : Math.round((taxableMinor + lineTaxMinor) / Math.max(qty, 1));
 
     const descText = `${(item.productTitle ?? "Product").toUpperCase()}${item.skuSnapshot ? `\nSKU: ${item.skuSnapshot}` : ""}`;
     doc.font("Helvetica-Bold").fontSize(8);
@@ -491,21 +570,32 @@ export async function renderInvoicePdf(
     y += rowHeight + 2;
   });
 
-  // Tax & Round Off lines inside table body
-  const taxSnap = data.order.taxSnapshot ?? {};
-  const cgstMinor = taxSnap.cgstMinor ?? totalCgstMinor;
-  const sgstMinor = taxSnap.sgstMinor ?? totalSgstMinor;
-  const igstMinor = taxSnap.igstMinor ?? totalIgstMinor;
-  const computedTotalMinor =
-    totalTaxableMinor + cgstMinor + sgstMinor + igstMinor;
-  const grandTotalMinor =
-    Number.isFinite(data.order.amountMinor) && data.order.amountMinor > 0
-      ? data.order.amountMinor
-      : computedTotalMinor;
-  const roundOffMinor = grandTotalMinor - computedTotalMinor;
+  // Tax, Shipping & Round Off lines inside table body
+  const {
+    isInterstate,
+    totalQty,
+    totalTaxableMinor,
+    cgstMinor,
+    sgstMinor,
+    igstMinor,
+    shippingMinor,
+    discountMinor,
+    roundOffMinor,
+    grandTotalMinor,
+    cgstLabel,
+    sgstLabel,
+    igstLabel,
+  } = summary;
 
   y += 10;
   hLine(colX[7] + 4, right - 2, y - 2, 0.5);
+  doc
+    .font("Helvetica")
+    .fontSize(8)
+    .text("Taxable Value", colX[1] + 2, y + 2, {
+      width: cols[1].w - 8,
+      align: "right",
+    });
   doc
     .font("Helvetica")
     .fontSize(8)
@@ -514,6 +604,19 @@ export async function renderInvoicePdf(
       align: "right",
     });
   y += 14;
+
+  if (discountMinor > 0) {
+    doc
+      .font("Helvetica-Oblique")
+      .fontSize(7)
+      .text(
+        `Discount Applied: -Rs. ${formatInr(discountMinor)}`,
+        colX[1] + 2,
+        y,
+        { width: cols[1].w - 8, align: "right" },
+      );
+    y += 12;
+  }
 
   const drawTaxRow = (label: string, amountMinor: number) => {
     doc
@@ -530,11 +633,14 @@ export async function renderInvoicePdf(
     y += 13;
   };
 
-  if (igstMinor > 0) {
-    drawTaxRow("IGST", igstMinor);
+  if (isInterstate) {
+    drawTaxRow(igstLabel, igstMinor);
   } else {
-    drawTaxRow("CGST", cgstMinor);
-    drawTaxRow("SGST", sgstMinor);
+    drawTaxRow(cgstLabel, cgstMinor);
+    drawTaxRow(sgstLabel, sgstMinor);
+  }
+  if (shippingMinor > 0) {
+    drawTaxRow("Shipping Charges", shippingMinor);
   }
   if (roundOffMinor !== 0) {
     drawTaxRow("Round Off", roundOffMinor);
@@ -549,7 +655,7 @@ export async function renderInvoicePdf(
   doc
     .font("Helvetica")
     .fontSize(8)
-    .text("Total", colX[1] + 2, tableBottom + 4, {
+    .text("Final Payable Total", colX[1] + 2, tableBottom + 4, {
       width: cols[1].w - 8,
       align: "right",
     });
@@ -594,7 +700,6 @@ export async function renderInvoicePdf(
   hLine(left, right, y);
 
   // --- HSN/SAC TAX SUMMARY TABLE ---
-  const isInterstate = igstMinor > 0;
   const hsnGroups = new Map<
     string,
     {

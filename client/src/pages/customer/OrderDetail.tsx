@@ -588,7 +588,7 @@ export default function OrderDetail() {
 
             <div className="space-y-3 text-sm">
               <div className="flex justify-between items-center text-muted-foreground">
-                <span>Items Subtotal</span>
+                <span>Items Subtotal (Incl. 18% GST)</span>
                 <span className="font-mono text-foreground">{formatPrice(order.subtotal)}</span>
               </div>
 
@@ -622,29 +622,36 @@ export default function OrderDetail() {
               {/* Detailed GST Section */}
               <div className="pt-2 border-t border-border/60 space-y-2">
                 <div className="flex justify-between items-center text-xs text-muted-foreground font-semibold">
-                  <span>GST Breakdown</span>
+                  <span>GST Breakdown (Included)</span>
                   <span className="capitalize text-[11px]">
-                    {taxSnapshot.jurisdiction === 'inter_state' ? 'Inter-state (IGST)' : 'Intra-state (CGST+SGST)'}
+                    {taxSnapshot.jurisdiction === 'inter_state' ? 'Inter-state (IGST 18%)' : 'Intra-state (CGST 9% + SGST 9%)'}
                   </span>
                 </div>
 
+                {Number(taxSnapshot.taxableMinor ?? 0) > 0 && (
+                  <div className="flex justify-between items-center text-xs text-muted-foreground pl-2">
+                    <span>Taxable Value</span>
+                    <span className="font-mono text-foreground">{formatPrice(Number(taxSnapshot.taxableMinor) / 100)}</span>
+                  </div>
+                )}
+
                 {Number(taxSnapshot.cgstMinor ?? 0) > 0 && (
                   <div className="flex justify-between items-center text-xs text-muted-foreground pl-2">
-                    <span>Central GST (CGST)</span>
+                    <span>Central GST (CGST 9%)</span>
                     <span className="font-mono text-foreground">{formatPrice(Number(taxSnapshot.cgstMinor) / 100)}</span>
                   </div>
                 )}
 
                 {Number(taxSnapshot.sgstMinor ?? 0) > 0 && (
                   <div className="flex justify-between items-center text-xs text-muted-foreground pl-2">
-                    <span>State GST (SGST / UTGST)</span>
+                    <span>State GST (SGST 9%)</span>
                     <span className="font-mono text-foreground">{formatPrice(Number(taxSnapshot.sgstMinor) / 100)}</span>
                   </div>
                 )}
 
                 {Number(taxSnapshot.igstMinor ?? 0) > 0 && (
                   <div className="flex justify-between items-center text-xs text-muted-foreground pl-2">
-                    <span>Integrated GST (IGST)</span>
+                    <span>Integrated GST (IGST 18%)</span>
                     <span className="font-mono text-foreground">{formatPrice(Number(taxSnapshot.igstMinor) / 100)}</span>
                   </div>
                 )}
@@ -657,7 +664,7 @@ export default function OrderDetail() {
                 )}
 
                 <div className="flex justify-between items-center text-xs text-muted-foreground font-medium pt-1">
-                  <span>Total Tax</span>
+                  <span>Total GST Included</span>
                   <span className="font-mono text-foreground">{formatPrice(order.tax)}</span>
                 </div>
               </div>
@@ -666,7 +673,7 @@ export default function OrderDetail() {
               <div className="flex justify-between items-center font-black text-lg pt-3 border-t border-border text-foreground">
                 <div>
                   <span>Grand Total</span>
-                  <p className="text-[11px] font-normal text-muted-foreground">Inclusive of all taxes</p>
+                  <p className="text-[11px] font-normal text-muted-foreground">Inclusive of 18% GST</p>
                 </div>
                 <span className="text-primary font-mono text-xl">{formatPrice(order.total)}</span>
               </div>

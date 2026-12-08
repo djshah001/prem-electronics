@@ -166,12 +166,12 @@ const envSchema = z.object({
       (value) => Number.isFinite(value) && value >= 0,
       "SHIPPING_FREE_THRESHOLD must be non-negative.",
     ),
-  TAX_MODE: z.enum(["exclusive", "inclusive"]).default("exclusive"),
+  TAX_MODE: z.enum(["exclusive", "inclusive"]).default("inclusive"),
   PRICING_POLICY_VERSION: z.string().default("gst-v1"),
-  SUPPLIER_STATE_CODE: z
-    .string()
-    .regex(/^\d{2}$/)
-    .optional(),
+  SUPPLIER_STATE_CODE: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.string().regex(/^\d{2}$/).default("24"),
+  ),
   GST_PROVIDER: z
     .enum(["unconfigured", "fixture", "cleartax"])
     .default("unconfigured"),

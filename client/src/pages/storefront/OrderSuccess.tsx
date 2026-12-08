@@ -31,11 +31,35 @@ export default function OrderSuccess() {
         <div className="flex items-center justify-between mb-4"><h2 className="font-bold font-['Outfit'] flex items-center gap-2"><Package className="w-4 h-4 text-primary" /> Invoice</h2><span className="text-xs text-muted-foreground">{new Date(order.createdAt).toLocaleDateString('en-IN')}</span></div>
         <div className="space-y-2 text-sm">
           {order.items?.map((item) => <div key={item.id} className="flex justify-between gap-4 pb-2 mb-2 border-b border-border/60"><span>{item.productTitle ?? 'Product'} × {item.quantity}</span><span>{formatPrice(Number(item.priceAtPurchase) * item.quantity)}</span></div>)}
-          <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>{formatPrice(order.subtotal)}</span></div>
+          <div className="flex justify-between"><span className="text-muted-foreground">Subtotal (Incl. 18% GST)</span><span>{formatPrice(order.subtotal)}</span></div>
           {Number(order.discount) > 0 && <div className="flex justify-between text-green-500"><span>Discount</span><span>-{formatPrice(order.discount)}</span></div>}
           <div className="flex justify-between"><span className="text-muted-foreground">Shipping</span><span>{Number(order.shipping) === 0 ? 'FREE' : formatPrice(order.shipping)}</span></div>
-          <div className="flex justify-between"><span className="text-muted-foreground">GST</span><span>{formatPrice(order.tax)}</span></div>
-          <div className="flex justify-between font-bold text-base pt-2 border-t border-border mt-2"><span>Total</span><span className="gradient-text">{formatPrice(order.total)}</span></div>
+          {Number(order.taxSnapshot?.taxableMinor ?? 0) > 0 && (
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>Taxable Value</span>
+              <span>{formatPrice(Number(order.taxSnapshot?.taxableMinor ?? 0) / 100)}</span>
+            </div>
+          )}
+          {Number(order.taxSnapshot?.igstMinor ?? 0) > 0 ? (
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>IGST (18% Included)</span>
+              <span>{formatPrice(Number(order.taxSnapshot?.igstMinor ?? 0) / 100)}</span>
+            </div>
+          ) : Number(order.taxSnapshot?.cgstMinor ?? 0) > 0 || Number(order.taxSnapshot?.sgstMinor ?? 0) > 0 ? (
+            <>
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>CGST (9% Included)</span>
+                <span>{formatPrice(Number(order.taxSnapshot?.cgstMinor ?? 0) / 100)}</span>
+              </div>
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>SGST (9% Included)</span>
+                <span>{formatPrice(Number(order.taxSnapshot?.sgstMinor ?? 0) / 100)}</span>
+              </div>
+            </>
+          ) : (
+            <div className="flex justify-between"><span className="text-muted-foreground">GST Included (18%)</span><span>{formatPrice(order.tax)}</span></div>
+          )}
+          <div className="flex justify-between font-bold text-base pt-2 border-t border-border mt-2"><span>Total Paid (Incl. 18% GST)</span><span className="gradient-text">{formatPrice(order.total)}</span></div>
         </div>
         {order.shippingAddress && <div className="mt-5 pt-4 border-t border-border text-sm"><p className="font-semibold mb-1">Ship to</p><p className="text-muted-foreground leading-5">{order.shippingAddress.fullName}, {order.shippingAddress.street}, {order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.pincode}, {order.shippingAddress.country}<br />{order.shippingAddress.phone}</p></div>}
         {order.status === 'cancelled' && order.paymentStatus === 'paid' && <p className="mt-4 rounded-lg bg-blue-500/10 p-3 text-sm text-blue-500">For support regarding your cancelled order, please contact customer support.</p>}

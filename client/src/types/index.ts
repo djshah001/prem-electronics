@@ -256,6 +256,7 @@ export interface CartValidationResult {
     mode: 'exclusive' | 'inclusive';
     policyVersion: string;
     jurisdiction: 'intra_state' | 'inter_state';
+    placeOfSupplyStateCode?: string | null;
     taxableMinor: number;
     cgstMinor: number;
     sgstMinor: number;

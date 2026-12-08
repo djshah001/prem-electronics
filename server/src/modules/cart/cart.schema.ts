@@ -12,6 +12,7 @@ export const validateCartSchema = z.object({
   couponCode: z.string().optional(),
   purchaseType: z.enum(['personal', 'company']).default('personal'),
   placeOfSupplyStateCode: z.string().regex(/^\d{2}$/).optional(),
+  placeOfSupplyState: z.string().trim().min(1).max(100).optional(),
 });
 
 export const mergeCartSchema = z.object({

@@ -915,7 +915,7 @@ export default function ProductDetails() {
               )}
             </div>
             <p className="text-xs text-muted-foreground mt-1.5">
-              Inclusive of all taxes • Genuine Indian warranty
+              Inclusive of 18% GST • Genuine Indian warranty
             </p>
           </div>
 

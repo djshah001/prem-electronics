@@ -58,7 +58,7 @@ export default function Terms() {
                 <strong className="text-foreground">100% Advance Payment:</strong> Due to the high value and precision nature of photography, cinema, drone, and gimbal equipment, all orders are processed exclusively upon receipt of 100% advance payment through verified payment methods (Credit/Debit Card, Net Banking, UPI, or pre-approved EMI via Razorpay).
               </li>
               <li>
-                <strong className="text-foreground">Maximum Order Payment Limit (₹15 Lakhs):</strong> Online checkout transactions are subject to a maximum payment limit of <strong className="text-foreground">₹15,00,000 (₹15 Lakhs)</strong> per order, inclusive of all applicable taxes and charges. Orders whose total payable amount exceeds ₹15,00,000 cannot be completed in a single checkout transaction. Customers wishing to purchase equipment totaling above ₹15,00,000 may divide their purchase into multiple separate orders (each within ₹15,00,000) or reach out to our support desk for procurement assistance.
+                <strong className="text-foreground">Maximum Order Payment Limit (₹5 Lakhs):</strong> Online checkout transactions are subject to a maximum payment limit of <strong className="text-foreground">₹5,00,000 (₹5 Lakhs)</strong> per order, inclusive of all applicable taxes and charges. Orders whose total payable amount exceeds ₹5,00,000 cannot be completed in a single checkout transaction. Customers wishing to purchase equipment totaling above ₹5,00,000 may divide their purchase into multiple separate orders (each within ₹5,00,000) or reach out to our support desk for procurement assistance.
               </li>
               <li>
                 <strong className="text-foreground">Pricing Accuracy:</strong> While utmost care is taken to display correct pricing, occasional technical glitches or distributor revision errors may occur. In the rare event an item is listed at an incorrect price, Prem Electronics reserves the right to decline, hold, or cancel the order prior to shipment and issue a complete refund.
@@ -68,10 +68,10 @@ export default function Terms() {
               <AlertCircle className="w-4 h-4 text-primary shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p className="font-semibold text-foreground">
-                  Important Notice: Single-Order Payment Cap of ₹15,00,000 (₹15 Lakhs)
+                  Important Notice: Single-Order Payment Cap of ₹5,00,000 (₹5 Lakhs)
                 </p>
                 <p className="text-muted-foreground leading-relaxed">
-                  To comply with online payment gateway guidelines and safeguard high-value transactions, each checkout order is capped at <strong className="text-foreground">₹15,00,000</strong>. If your cart total exceeds this limit, checkout will display a <strong className="text-foreground">Payment Limit Exceeded</strong> notice until items are adjusted or split across multiple orders.
+                  To comply with online payment gateway guidelines and safeguard high-value transactions, each checkout order is capped at <strong className="text-foreground">₹5,00,000</strong>. If your cart total exceeds this limit, checkout will display a <strong className="text-foreground">Payment Limit Exceeded</strong> notice until items are adjusted or split across multiple orders.
                 </p>
               </div>
             </div>

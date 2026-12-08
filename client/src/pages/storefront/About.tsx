@@ -98,10 +98,10 @@ export default function About() {
               Our Journey & Dedication
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Based in Vadodara, Gujarat, Prem Electronics has grown from a specialized photography store into a trusted nationwide destination for camera bodies, cinema lenses, wireless stabilization, studio lighting, and pro audio gear.
+              Based in Vadodara, Gujarat, Prem Electronics has been a trusted name in professional photography and cinematography equipment since 1998. What began as a specialized photography store has evolved into a nationwide destination for camera bodies, cinema lenses, wireless stabilization systems, studio lighting, and professional audio gear.
             </p>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Whether you are an independent documentary filmmaker, a wedding cinema specialist, or a studio creator, we ensure you receive genuine hardware with GST invoicing and authorized warranty support.
+              With decades of industry experience, we are committed to serving independent documentary filmmakers, wedding cinematographers, and studio creators with genuine equipment, GST-compliant invoicing, and authorized warranty support. At Prem Electronics, we combine our legacy of trust with a passion for innovation, helping creative professionals bring their vision to life with the right tools and reliable support.
             </p>
 
             <div className="pt-2 flex flex-wrap gap-3">
