@@ -184,17 +184,18 @@ export const Footer = () => {
               <div className="flex items-center gap-x-1 gap-y-1 flex-wrap text-xs sm:text-sm">
                 <Phone className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-primary shrink-0" />
 
-                <a href="tel:+919876543210" className="hover:text-primary transition-colors">
-                  +91 98765 43210
-                </a>
-                <span className="text-muted-foreground">|</span>
-
-                <a href="tel:+917874973526" className="hover:text-primary transition-colors">
+                <a
+                  href="tel:+917874973526"
+                  className="hover:text-primary transition-colors"
+                >
                   +91 78749 73526
                 </a>
                 <span className="text-muted-foreground">|</span>
 
-                <a href="tel:+919723186310" className="hover:text-primary transition-colors">
+                <a
+                  href="tel:+919723186310"
+                  className="hover:text-primary transition-colors"
+                >
                   +91 97231 86310
                 </a>
               </div>
@@ -215,14 +216,15 @@ export const Footer = () => {
                   rel="noopener noreferrer"
                   className="hover:text-primary transition-colors leading-relaxed"
                 >
-                  Shivakruti Complex, Shivaji Road, Dandia Bazar, Vadodara, Gujarat - 390001
+                  Shivakruti Complex, Shivaji Road, Dandia Bazar, Vadodara,
+                  Gujarat - 390001
                 </a>
               </div>
 
               {/* Social Media Icons: WhatsApp, Instagram, Facebook center-aligned directly below address */}
               <div className="pt-3 flex items-center justify-start gap-3">
                 <a
-                  href="https://wa.me/919876543210"
+                  href="https://wa.me/917874973526"
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="WhatsApp"
