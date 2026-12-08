@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Link } from 'react-router-dom';
+import { useState } from "react";
+import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
 import {
   Phone,
   Mail,
@@ -9,35 +9,44 @@ import {
   CheckCircle2,
   ShieldCheck,
   Sparkles,
-} from 'lucide-react';
-import { toast } from 'sonner';
-import { api } from '../../api/axiosClient';
-import { HoneypotField } from '../../components/shared/HoneypotField';
-import { TurnstileWidget } from '../../components/shared/TurnstileWidget';
-import type { ContactSubmissionPayload, ContactSubmissionResponse } from '../../types';
+} from "lucide-react";
+import { toast } from "sonner";
+import { api } from "../../api/axiosClient";
+import { HoneypotField } from "../../components/shared/HoneypotField";
+import { TurnstileWidget } from "../../components/shared/TurnstileWidget";
+import type {
+  ContactSubmissionPayload,
+  ContactSubmissionResponse,
+} from "../../types";
 
 export default function Contact() {
   const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    subject: 'General Inquiry',
-    message: '',
+    name: "",
+    email: "",
+    phone: "",
+    subject: "General Inquiry",
+    message: "",
   });
-  const [website, setWebsite] = useState('');
-  const [turnstileToken, setTurnstileToken] = useState('');
+  const [website, setWebsite] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name.trim() || !formData.email.trim() || !formData.message.trim()) {
-      toast.error('Please fill in all required fields.');
+    if (
+      !formData.name.trim() ||
+      !formData.email.trim() ||
+      !formData.message.trim()
+    ) {
+      toast.error("Please fill in all required fields.");
       return;
     }
     if (!turnstileToken) {
-      toast.error('Please complete the security verification before submitting.');
+      toast.error(
+        "Please complete the security verification before submitting.",
+      );
       return;
     }
 
@@ -54,27 +63,34 @@ export default function Contact() {
     setLoading(true);
     setSubmitted(false);
     try {
-      const response = await api.post<ContactSubmissionResponse>('/contact', payload);
+      const response = await api.post<ContactSubmissionResponse>(
+        "/contact",
+        payload,
+      );
       setSubmitted(response.data?.submitted ?? true);
       toast.success(
-        response.message || 'Your message has been sent successfully! Our team will get back to you within 24 hours.',
+        response.message ||
+          "Your message has been sent successfully! Our team will get back to you within 24 hours.",
       );
       setFormData({
-        name: '',
-        email: '',
-        phone: '',
-        subject: 'General Inquiry',
-        message: '',
+        name: "",
+        email: "",
+        phone: "",
+        subject: "General Inquiry",
+        message: "",
       });
     } catch (error: unknown) {
       const message =
-        error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+        error &&
+        typeof error === "object" &&
+        "message" in error &&
+        typeof error.message === "string"
           ? error.message
-          : 'Failed to send your message. Please try again.';
+          : "Failed to send your message. Please try again.";
       toast.error(message);
     } finally {
       setLoading(false);
-      setTurnstileToken('');
+      setTurnstileToken("");
       setTurnstileResetKey((prev) => prev + 1);
     }
   };
@@ -101,7 +117,8 @@ export default function Contact() {
             Get in <span className="text-primary">Touch</span> With Us
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            Have questions about cameras, lenses, gimbals, or looking for an official quote? Our electronics specialists are ready to help.
+            Have questions about cameras, lenses, gimbals, or looking for an
+            official quote? Our electronics specialists are ready to help.
           </p>
         </div>
 
@@ -121,15 +138,28 @@ export default function Contact() {
                   </div>
 
                   <div>
-                    <p className="text-xs text-muted-foreground mb-2">Call Us Directly</p>
+                    <p className="text-xs text-muted-foreground mb-2">
+                      Call Us Directly
+                    </p>
 
                     <div className="space-y-2">
-                      <a href="tel:+919876543210" className="block text-sm font-bold text-foreground hover:text-primary transition-colors">+91 98765 43210</a>
-                      <a href="tel:+917874973526" className="block text-sm font-bold text-foreground hover:text-primary transition-colors">+91 78749 73526</a>
-                      <a href="tel:+919723186310" className="block text-sm font-bold text-foreground hover:text-primary transition-colors">+91 97231 86310</a>
+                      <a
+                        href="tel:+917874973526"
+                        className="block text-sm font-bold text-foreground hover:text-primary transition-colors"
+                      >
+                        +91 78749 73526
+                      </a>
+                      <a
+                        href="tel:+919723186310"
+                        className="block text-sm font-bold text-foreground hover:text-primary transition-colors"
+                      >
+                        +91 97231 86310
+                      </a>
                     </div>
 
-                    <p className="text-[11px] text-muted-foreground mt-2">Mon – Sat: 10:00 AM – 8:00 PM</p>
+                    <p className="text-[11px] text-muted-foreground mt-2">
+                      Open Everyday: 10:00 AM – 8:00 PM
+                    </p>
                   </div>
                 </div>
 
@@ -141,11 +171,15 @@ export default function Contact() {
                     <Mail className="w-5 h-5" />
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">Email Support</p>
+                    <p className="text-xs text-muted-foreground">
+                      Email Support
+                    </p>
                     <p className="text-sm font-bold text-foreground group-hover:text-primary transition-colors break-all">
                       support@premelectronics.com
                     </p>
-                    <p className="text-[11px] text-muted-foreground">Responses within 24 business hours</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Responses within 24 business hours
+                    </p>
                   </div>
                 </a>
 
@@ -154,11 +188,16 @@ export default function Contact() {
                     <MapPin className="w-5 h-5" />
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">Store & Office Location</p>
-                    <p className="text-sm font-bold text-foreground leading-snug">
-                      Shivakruti Complex, Shivaji Road, Dandia Bazar, Vadodara, Gujarat - 390001
+                    <p className="text-xs text-muted-foreground">
+                      Store & Office Location
                     </p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">Opposite Sayaji Radio & Fire Brigade Station</p>
+                    <p className="text-sm font-bold text-foreground leading-snug">
+                      Shivakruti Complex, Shivaji Road, Dandia Bazar, Vadodara,
+                      Gujarat - 390001
+                    </p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Opposite Sayaji Radio & Fire Brigade Station
+                    </p>
                   </div>
                 </div>
 
@@ -172,7 +211,6 @@ export default function Contact() {
                     <p className="text-[11px] text-muted-foreground">10:00 AM to 8:00 PM IST (Sunday closed)</p>
                   </div>
                 </div> */}
-
               </div>
             </div>
 
@@ -183,7 +221,9 @@ export default function Contact() {
                 <span>100% Genuine Gear Guarantee</span>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                All cameras, lenses, and creator accessories distributed through Prem Electronics come with official brand warranties and manufacturer invoices.
+                All cameras, lenses, and creator accessories distributed through
+                Prem Electronics come with official brand warranties and
+                manufacturer invoices.
               </p>
             </div>
           </div>
@@ -195,7 +235,8 @@ export default function Contact() {
                 Send Us a Message
               </h3>
               <p className="text-xs text-muted-foreground mb-6">
-                Fill in your details below and our team will get back to you shortly.
+                Fill in your details below and our team will get back to you
+                shortly.
               </p>
 
               <form onSubmit={handleSubmit} className="space-y-4">
@@ -209,7 +250,9 @@ export default function Contact() {
                       required
                       placeholder="e.g. Rahul Sharma"
                       value={formData.name}
-                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({ ...formData, name: e.target.value })
+                      }
                       className="w-full px-3.5 py-2.5 bg-background border border-border rounded-xl text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
                     />
                   </div>
@@ -223,7 +266,9 @@ export default function Contact() {
                       required
                       placeholder="you@example.com"
                       value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({ ...formData, email: e.target.value })
+                      }
                       className="w-full px-3.5 py-2.5 bg-background border border-border rounded-xl text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
                     />
                   </div>
@@ -238,7 +283,9 @@ export default function Contact() {
                       type="tel"
                       placeholder="+91 98765 43210"
                       value={formData.phone}
-                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({ ...formData, phone: e.target.value })
+                      }
                       className="w-full px-3.5 py-2.5 bg-background border border-border rounded-xl text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
                     />
                   </div>
@@ -249,14 +296,24 @@ export default function Contact() {
                     </label>
                     <select
                       value={formData.subject}
-                      onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({ ...formData, subject: e.target.value })
+                      }
                       className="w-full px-3.5 py-2.5 bg-background border border-border rounded-xl text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
                     >
                       <option value="General Inquiry">General Inquiry</option>
-                      <option value="Order & Shipping Support">Order & Shipping Support</option>
-                      <option value="Product Advice & Recommendations">Product Advice & Recommendations</option>
-                      <option value="Bulk / B2B Purchase">Bulk / B2B Purchase</option>
-                      <option value="Warranty & Repairs">Warranty & Repairs</option>
+                      <option value="Order & Shipping Support">
+                        Order & Shipping Support
+                      </option>
+                      <option value="Product Advice & Recommendations">
+                        Product Advice & Recommendations
+                      </option>
+                      <option value="Bulk / B2B Purchase">
+                        Bulk / B2B Purchase
+                      </option>
+                      <option value="Warranty & Repairs">
+                        Warranty & Repairs
+                      </option>
                     </select>
                   </div>
                 </div>
@@ -270,14 +327,19 @@ export default function Contact() {
                     rows={5}
                     placeholder="Tell us how we can help you with your gear or inquiry..."
                     value={formData.message}
-                    onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, message: e.target.value })
+                    }
                     className="w-full px-3.5 py-2.5 bg-background border border-border rounded-xl text-sm font-medium text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all resize-y"
                   />
                 </div>
 
                 <div>
                   <HoneypotField value={website} onChange={setWebsite} />
-                  <TurnstileWidget onTokenChange={setTurnstileToken} resetKey={turnstileResetKey} />
+                  <TurnstileWidget
+                    onTokenChange={setTurnstileToken}
+                    resetKey={turnstileResetKey}
+                  />
                 </div>
 
                 <button
@@ -302,7 +364,10 @@ export default function Contact() {
                     className="p-3 rounded-xl bg-emerald-500/10 text-emerald-500 text-xs flex items-center gap-2 border border-emerald-500/20"
                   >
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>Message received. A support specialist will respond shortly!</span>
+                    <span>
+                      Message received. A support specialist will respond
+                      shortly!
+                    </span>
                   </motion.div>
                 )}
               </form>
@@ -318,7 +383,8 @@ export default function Contact() {
                 Visit Our Store in Vadodara
               </h2>
               <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                Shivakruti Complex, Shivaji Road, Dandia Bazar, Vadodara, Gujarat - 390001
+                Shivakruti Complex, Shivaji Road, Dandia Bazar, Vadodara,
+                Gujarat - 390001
               </p>
             </div>
             <a
