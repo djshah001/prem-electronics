@@ -181,13 +181,21 @@ export const Footer = () => {
               Contact Details
             </h5>
             <div className="space-y-2.5 text-[13px] sm:text-sm text-muted-foreground">
-              <div>
-                <a
-                  href="tel:+919876543210"
-                  className="flex items-center gap-2.5 hover:text-primary transition-colors group"
-                >
-                  <Phone className="h-4 w-4 text-primary shrink-0 group-hover:scale-110 transition-transform" />
-                  <span>+91 98765 43210</span>
+              <div className="flex items-center gap-x-1 gap-y-1 flex-wrap text-xs sm:text-sm">
+                <Phone className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-primary shrink-0" />
+
+                <a href="tel:+919876543210" className="hover:text-primary transition-colors">
+                  +91 98765 43210
+                </a>
+                <span className="text-muted-foreground">|</span>
+
+                <a href="tel:+917874973526" className="hover:text-primary transition-colors">
+                  +91 78749 73526
+                </a>
+                <span className="text-muted-foreground">|</span>
+
+                <a href="tel:+919723186310" className="hover:text-primary transition-colors">
+                  +91 97231 86310
                 </a>
               </div>
               <div>

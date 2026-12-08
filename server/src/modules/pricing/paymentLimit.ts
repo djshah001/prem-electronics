@@ -1,4 +1,4 @@
-export const MAX_CHECKOUT_AMOUNT_INR = 1_500_000;
+export const MAX_CHECKOUT_AMOUNT_INR = 500_000;
 export const MAX_CHECKOUT_AMOUNT_MINOR = MAX_CHECKOUT_AMOUNT_INR * 100;
 
 export const isCheckoutPaymentLimitExceeded = (amountMinor: number): boolean =>

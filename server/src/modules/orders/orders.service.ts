@@ -120,7 +120,7 @@ export const ordersService = {
 
     if (isCheckoutPaymentLimitExceeded(cart.amountMinor)) {
       throw new AppError(
-        `Payment Limit Exceeded: Order total (${formatInrAmount(cart.total)}) exceeds the maximum checkout payment limit of ₹15,00,000 (₹15 Lakhs). Please reduce item quantities or split your order.`,
+        `Payment Limit Exceeded: Order total (${formatInrAmount(cart.total)}) exceeds the maximum checkout payment limit of ₹5,00,000 (₹5 Lakhs). Please reduce item quantities or split your order.`,
         400
       );
     }

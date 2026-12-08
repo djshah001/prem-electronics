@@ -164,11 +164,11 @@ export const CartDrawer = () => {
                   </span>
                 </div>
                 <p className="text-xs text-zinc-400">
-                  Taxes and shipping calculated at checkout
+                  Prices are inclusive of 18% GST · Shipping calculated at checkout
                 </p>
-                {subtotal > 1_500_000 && (
+                {subtotal > 500_000 && (
                   <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 font-medium">
-                    Subtotal exceeds the ₹15,00,000 (₹15 Lakhs) maximum checkout payment limit per order.
+                    Subtotal exceeds the ₹5,00,000 (₹5 Lakhs) maximum checkout payment limit per order.
                   </p>
                 )}
                 <button

@@ -7,6 +7,7 @@ import { NotFoundError } from '../../core/errors/appError.js';
 import { env } from '../../config/env.js';
 import { calculateGstPricing } from '../pricing/gstPricing.js';
 import { MAX_CHECKOUT_AMOUNT_INR, isCheckoutPaymentLimitExceeded } from '../pricing/paymentLimit.js';
+import { indiaStateCode } from '../pricing/stateCodes.js';
 
 /** Pricing rules — configurable via environment. Defaults: 18% GST, ₹99 shipping, free >₹999 */
 const SHIPPING_THRESHOLD = env.SHIPPING_FREE_THRESHOLD;
@@ -194,13 +195,16 @@ export const cartService = {
 
     const afterDiscount = Math.max(subtotal - discount, 0);
     const shippingMinor = afterDiscount >= SHIPPING_THRESHOLD ? 0 : Math.round(SHIPPING_CHARGE * 100);
+    const placeOfSupplyStateCode =
+      input.placeOfSupplyStateCode ??
+      (input.placeOfSupplyState ? indiaStateCode(input.placeOfSupplyState) : undefined);
     const pricing = calculateGstPricing({
       lines: validatedItems.map((item) => ({ id: item.variantId ?? item.productId, quantity: item.quantity, unitPriceMinor: item.unitPriceMinor, gstRateBps: item.gstRateBps })),
       discountMinor: Math.round(discount * 100),
       shippingMinor,
       taxMode: env.TAX_MODE,
       supplierStateCode: env.SUPPLIER_STATE_CODE,
-      placeOfSupplyStateCode: input.placeOfSupplyStateCode,
+      placeOfSupplyStateCode,
     });
     const pricedItems = validatedItems.map((item, index) => ({ ...item, ...pricing.lines[index] }));
 
@@ -215,9 +219,15 @@ export const cartService = {
       maxPaymentLimit: MAX_CHECKOUT_AMOUNT_INR,
       paymentLimitExceeded: isCheckoutPaymentLimitExceeded(pricing.totalMinor),
       taxBreakdown: {
-        mode: env.TAX_MODE, policyVersion: env.PRICING_POLICY_VERSION, jurisdiction: pricing.jurisdiction,
-        taxableMinor: pricing.taxableMinor, cgstMinor: pricing.cgstMinor, sgstMinor: pricing.sgstMinor,
-        igstMinor: pricing.igstMinor, totalTaxMinor: pricing.taxMinor,
+        mode: env.TAX_MODE,
+        policyVersion: env.PRICING_POLICY_VERSION,
+        jurisdiction: pricing.jurisdiction,
+        placeOfSupplyStateCode: placeOfSupplyStateCode ?? null,
+        taxableMinor: pricing.taxableMinor,
+        cgstMinor: pricing.cgstMinor,
+        sgstMinor: pricing.sgstMinor,
+        igstMinor: pricing.igstMinor,
+        totalTaxMinor: pricing.taxMinor,
       },
       coupon: appliedCoupon
         ? { id: appliedCoupon.id, code: appliedCoupon.code }
