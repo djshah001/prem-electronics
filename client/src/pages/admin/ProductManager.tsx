@@ -19,6 +19,10 @@ import {
   Info,
   Percent,
   FolderTree,
+  Image as ImageIcon,
+  Upload,
+  Loader2,
+  AlertTriangle,
 } from "lucide-react";
 import { api } from "../../api/axiosClient";
 import { Link } from "react-router-dom";
@@ -53,6 +57,7 @@ export interface VariantRow {
   salePrice: string;
   stockQuantity: number;
   lowStockThreshold: number;
+  image: string;
   isActive: boolean;
   optionCombinationKey: string;
   combinationLabel: string;
@@ -158,6 +163,10 @@ export default function ProductManager() {
   const [newSwatchInputs, setNewSwatchInputs] = useState<
     Record<number, string>
   >({});
+  const [uploadingVariantIdx, setUploadingVariantIdx] = useState<number | null>(
+    null,
+  );
+  const [isSavingProduct, setIsSavingProduct] = useState(false);
 
   // Bulk Discount Modal state
   const [showBulkDiscountModal, setShowBulkDiscountModal] = useState(false);
@@ -231,12 +240,6 @@ export default function ProductManager() {
   const createMutation = useMutation({
     mutationFn: (payload: Record<string, unknown>) =>
       api.post<Product>("/products", payload),
-    onSuccess: () => {
-      toast.success("Product created successfully!");
-      qc.invalidateQueries({ queryKey: ["admin-products"] });
-      qc.invalidateQueries({ queryKey: ["products"] });
-      closeModal();
-    },
     onError: (e: any) =>
       toast.error(
         e?.errors?.[0]?.message || e?.message || "Failed to create product",
@@ -251,13 +254,6 @@ export default function ProductManager() {
       id: string;
       payload: Record<string, unknown>;
     }) => api.put<Product>(`/products/${id}`, payload),
-    onSuccess: () => {
-      toast.success("Product updated successfully!");
-      qc.invalidateQueries({ queryKey: ["admin-products"] });
-      qc.invalidateQueries({ queryKey: ["products"] });
-      qc.invalidateQueries({ queryKey: ["product"] });
-      closeModal();
-    },
     onError: (e: any) =>
       toast.error(
         e?.errors?.[0]?.message || e?.message || "Failed to update product",
@@ -480,7 +476,7 @@ export default function ProductManager() {
     });
     setEditing(p);
     setShowModal(true);
-    setProductMode("simple");
+    setProductMode(p.productType === "variable" ? "variants" : "simple");
     setOptionsList([]);
     setVariantsList([]);
 
@@ -494,39 +490,42 @@ export default function ProductManager() {
           setProductMode("variants");
           setOptionsList(vData.options);
           setVariantsList(
-            vData.variants.map((v: any) => {
-              const optValues = v.optionValues || [];
-              const optionValueLabels: Array<{
-                optionName: string;
-                valueLabel: string;
-              }> = [];
-              const labels: string[] = [];
-              for (const opt of vData.options) {
-                const matchedVal = opt.values?.find((val: any) =>
-                  optValues.includes(val.id),
-                );
-                if (matchedVal) {
-                  labels.push(matchedVal.label);
-                  optionValueLabels.push({
-                    optionName: opt.name,
-                    valueLabel: matchedVal.label,
-                  });
+            vData.variants
+              .filter((v: any) => v.optionCombinationKey !== "default")
+              .map((v: any) => {
+                const optValues = v.optionValues || [];
+                const optionValueLabels: Array<{
+                  optionName: string;
+                  valueLabel: string;
+                }> = [];
+                const labels: string[] = [];
+                for (const opt of vData.options) {
+                  const matchedVal = opt.values?.find((val: any) =>
+                    optValues.includes(val.id),
+                  );
+                  if (matchedVal) {
+                    labels.push(matchedVal.label);
+                    optionValueLabels.push({
+                      optionName: opt.name,
+                      valueLabel: matchedVal.label,
+                    });
+                  }
                 }
-              }
-              return {
-                id: v.id,
-                sku: v.sku,
-                barcode: v.barcode || "",
-                price: String(v.price),
-                salePrice: v.salePrice ? String(v.salePrice) : "",
-                stockQuantity: v.stockQuantity,
-                lowStockThreshold: v.lowStockThreshold ?? 5,
-                isActive: v.isActive ?? true,
-                optionCombinationKey: v.optionCombinationKey,
-                combinationLabel: labels.join(" / ") || v.optionCombinationKey,
-                optionValueLabels,
-              };
-            }),
+                return {
+                  id: v.id,
+                  sku: v.sku,
+                  barcode: v.barcode || "",
+                  price: String(v.price),
+                  salePrice: v.salePrice ? String(v.salePrice) : "",
+                  stockQuantity: v.stockQuantity,
+                  lowStockThreshold: v.lowStockThreshold ?? 5,
+                  image: v.image || "",
+                  isActive: v.isActive ?? true,
+                  optionCombinationKey: v.optionCombinationKey,
+                  combinationLabel: labels.join(" / ") || v.optionCombinationKey,
+                  optionValueLabels,
+                };
+              }),
           );
         }
       })
@@ -600,6 +599,7 @@ export default function ProductManager() {
         salePrice: existing?.salePrice || baseSale,
         stockQuantity: existing?.stockQuantity ?? baseStock,
         lowStockThreshold: existing?.lowStockThreshold ?? baseThresh,
+        image: existing?.image || "",
         isActive: existing?.isActive ?? true,
         optionCombinationKey: combinationKey,
         combinationLabel: label,
@@ -629,8 +629,62 @@ export default function ProductManager() {
     toast.success("Bulk values applied to all variants.");
   };
 
-  const saveVariantsForProduct = async (productId: string) => {
-    if (productMode !== "variants" || variantsList.length === 0) return;
+  const handleVariantImageUpload = async (vIdx: number, file: File) => {
+    const allowed = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/gif",
+      "image/avif",
+    ];
+    if (!allowed.includes(file.type)) {
+      toast.error("Please select a valid image (JPEG, PNG, WebP, GIF, AVIF).");
+      return;
+    }
+
+    setUploadingVariantIdx(vIdx);
+    try {
+      const formData = new FormData();
+      formData.append("type", "product");
+      formData.append("ratio", "1:1");
+      formData.append("images", file);
+
+      const res = await api.postForm<{ urls: string[] }>(
+        "/upload?type=product&ratio=1:1",
+        formData,
+      );
+      const uploadedUrl = res.data?.urls?.[0];
+      if (!uploadedUrl) {
+        toast.error("Image upload returned no URL.");
+        return;
+      }
+      setVariantsList((prev) =>
+        prev.map((item, i) =>
+          i === vIdx ? { ...item, image: uploadedUrl } : item,
+        ),
+      );
+      toast.success("Variant image uploaded");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to upload variant image.");
+    } finally {
+      setUploadingVariantIdx(null);
+    }
+  };
+
+  const saveVariantsForProduct = async (
+    productId: string,
+    isEditingExisting: boolean,
+  ) => {
+    if (productMode === "simple") {
+      if (!isEditingExisting) return;
+      await api.put(`/products/${productId}/variants`, {
+        options: [],
+        variants: [],
+      });
+      return;
+    }
+
+    if (variantsList.length === 0) return;
     await api.put(`/products/${productId}/variants`, {
       options: optionsList.map((opt, i) => ({
         name: opt.name,
@@ -649,6 +703,7 @@ export default function ProductManager() {
         salePrice: v.salePrice ? Number(v.salePrice) : null,
         stockQuantity: Number(v.stockQuantity),
         lowStockThreshold: Number(v.lowStockThreshold),
+        image: v.image?.trim() || null,
         isActive: v.isActive,
         optionCombinationKey: v.optionCombinationKey,
         optionValueLabels: v.optionValueLabels,
@@ -661,7 +716,7 @@ export default function ProductManager() {
     setEditing(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const title = form.title.trim();
@@ -693,34 +748,81 @@ export default function ProductManager() {
       return;
     }
 
-    const price = Number(form.price);
-    if (isNaN(price) || price <= 0) {
-      toast.error("Price must be greater than 0");
-      return;
+    const isVariantMode = productMode === "variants";
+
+    if (isVariantMode) {
+      if (variantsList.length === 0) {
+        toast.error(
+          "Please generate variants or switch to Simple Product mode.",
+        );
+        return;
+      }
+      for (const v of variantsList) {
+        if (!v.sku.trim()) {
+          toast.error(`Variant "${v.combinationLabel}" requires a SKU.`);
+          return;
+        }
+        if (!v.price || Number(v.price) <= 0) {
+          toast.error(
+            `Variant "${v.combinationLabel}" requires a valid price > 0.`,
+          );
+          return;
+        }
+        if (
+          v.salePrice &&
+          (Number(v.salePrice) <= 0 || Number(v.salePrice) >= Number(v.price))
+        ) {
+          toast.error(
+            `Variant "${v.combinationLabel}" sale price must be positive and less than price.`,
+          );
+          return;
+        }
+      }
     }
 
+    let price = Number(form.price);
     let salePrice: number | null = null;
-    if (
-      form.salePrice !== undefined &&
-      form.salePrice !== "" &&
-      form.salePrice !== null
-    ) {
-      const sp = Number(form.salePrice);
-      if (isNaN(sp) || sp <= 0) {
-        toast.error("Sale price must be greater than 0");
-        return;
-      }
-      if (sp >= price) {
-        toast.error("Sale price must be less than regular price");
-        return;
-      }
-      salePrice = sp;
-    }
+    let stock = Number(form.stock);
 
-    const stock = Number(form.stock);
-    if (isNaN(stock) || stock < 0) {
-      toast.error("Stock must be 0 or greater");
-      return;
+    if (isVariantMode) {
+      const activeVars = variantsList.filter((v) => v.isActive);
+      const sourceVars = activeVars.length > 0 ? activeVars : variantsList;
+      const lowestVar = sourceVars.reduce((best, curr) => {
+        const bEff = Number(best.salePrice || best.price);
+        const cEff = Number(curr.salePrice || curr.price);
+        return cEff < bEff ? curr : best;
+      }, sourceVars[0]);
+      price = Number(lowestVar.price);
+      salePrice = lowestVar.salePrice ? Number(lowestVar.salePrice) : null;
+      stock = sourceVars.reduce(
+        (sum, v) => sum + Math.max(0, Number(v.stockQuantity) || 0),
+        0,
+      );
+    } else {
+      if (isNaN(price) || price <= 0) {
+        toast.error("Price must be greater than 0");
+        return;
+      }
+      if (
+        form.salePrice !== undefined &&
+        form.salePrice !== "" &&
+        form.salePrice !== null
+      ) {
+        const sp = Number(form.salePrice);
+        if (isNaN(sp) || sp <= 0) {
+          toast.error("Sale price must be greater than 0");
+          return;
+        }
+        if (sp >= price) {
+          toast.error("Sale price must be less than regular price");
+          return;
+        }
+        salePrice = sp;
+      }
+      if (isNaN(stock) || stock < 0) {
+        toast.error("Stock must be 0 or greater");
+        return;
+      }
     }
 
     const lowStockThreshold =
@@ -759,6 +861,7 @@ export default function ProductManager() {
       gstRateBps: Number.isFinite(Number(form.gstRateBps))
         ? Math.round(Number(form.gstRateBps))
         : 1800,
+      productType: isVariantMode ? ("variable" as const) : ("simple" as const),
       categoryId: form.categoryId,
       isFeatured: Boolean(form.isFeatured),
       isNewArrival: Boolean(form.isNewArrival),
@@ -769,54 +872,34 @@ export default function ProductManager() {
       attributes: cleanAttrs,
     };
 
-    if (productMode === "variants") {
-      if (variantsList.length === 0) {
-        toast.error(
-          "Please generate variants or switch to Simple Product mode.",
-        );
-        return;
-      }
-      for (const v of variantsList) {
-        if (!v.sku.trim()) {
-          toast.error(`Variant "${v.combinationLabel}" requires a SKU.`);
-          return;
+    setIsSavingProduct(true);
+    try {
+      if (editing) {
+        await updateMutation.mutateAsync({ id: editing.id, payload });
+        await saveVariantsForProduct(editing.id, true);
+        toast.success("Product updated successfully!");
+        qc.invalidateQueries({ queryKey: ["admin-products"] });
+        qc.invalidateQueries({ queryKey: ["products"] });
+        qc.invalidateQueries({ queryKey: ["product"] });
+        closeModal();
+      } else {
+        const res = await createMutation.mutateAsync(payload);
+        if (res.data?.id && isVariantMode) {
+          await saveVariantsForProduct(res.data.id, false);
         }
-        if (!v.price || Number(v.price) <= 0) {
-          toast.error(
-            `Variant "${v.combinationLabel}" requires a valid price > 0.`,
-          );
-          return;
-        }
+        toast.success("Product created successfully!");
+        qc.invalidateQueries({ queryKey: ["admin-products"] });
+        qc.invalidateQueries({ queryKey: ["products"] });
+        closeModal();
       }
-    }
-
-    if (editing) {
-      updateMutation.mutate(
-        { id: editing.id, payload },
-        {
-          onSuccess: async () => {
-            try {
-              await saveVariantsForProduct(editing.id);
-            } catch (e: any) {
-              toast.error(
-                e?.message || "Product updated, but failed to save variants.",
-              );
-            }
-          },
-        },
+    } catch (err: any) {
+      toast.error(
+        err?.errors?.[0]?.message ||
+          err?.message ||
+          "Failed to save product and variant configuration.",
       );
-    } else {
-      createMutation.mutate(payload, {
-        onSuccess: async (res) => {
-          try {
-            if (res.data?.id) await saveVariantsForProduct(res.data.id);
-          } catch (e: any) {
-            toast.error(
-              e?.message || "Product created, but failed to save variants.",
-            );
-          }
-        },
-      });
+    } finally {
+      setIsSavingProduct(false);
     }
   };
 
@@ -1434,10 +1517,30 @@ export default function ProductManager() {
                           : "text-muted-foreground hover:text-foreground",
                       )}
                     >
-                      Variant-based
+                      Variable Product
                     </button>
                   </div>
                 </div>
+
+                {editing &&
+                  productMode === "simple" &&
+                  (editing.productType === "variable" ||
+                    variantsList.length > 0) && (
+                    <div className="flex items-start gap-2.5 p-3 mb-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-semibold">
+                          Converting Variable Product to Simple Product
+                        </p>
+                        <p className="text-[11px] opacity-90 mt-0.5">
+                          Active variants ({variantsList.length}) will be
+                          deactivated when you save, and the single regular
+                          price, stock, and default SKU below will be used on
+                          the storefront. Historical orders remain unaffected.
+                        </p>
+                      </div>
+                    </div>
+                  )}
 
                 {productMode === "simple" ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1782,11 +1885,12 @@ export default function ProductManager() {
 
                     {/* Variants Table */}
                     {variantsList.length > 0 && (
-                      <div className="border border-border rounded-xl overflow-hidden max-h-72 overflow-y-auto">
+                      <div className="border border-border rounded-xl overflow-hidden max-h-80 overflow-y-auto overflow-x-auto">
                         <table className="w-full text-xs text-left">
-                          <thead className="bg-muted/80 text-muted-foreground font-semibold uppercase tracking-wider sticky top-0 border-b border-border">
+                          <thead className="bg-muted/80 text-muted-foreground font-semibold uppercase tracking-wider sticky top-0 z-10 border-b border-border">
                             <tr>
                               <th className="p-2.5">Variant</th>
+                              <th className="p-2.5">Image (Optional)</th>
                               <th className="p-2.5">SKU *</th>
                               <th className="p-2.5">Price (₹) *</th>
                               <th className="p-2.5">Sale (₹)</th>
@@ -1796,113 +1900,199 @@ export default function ProductManager() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border">
-                            {variantsList.map((v, vIdx) => (
-                              <tr key={vIdx} className="hover:bg-muted/30">
-                                <td className="p-2.5 font-medium text-foreground max-w-[140px] truncate">
-                                  {v.combinationLabel}
-                                </td>
-                                <td className="p-2">
-                                  <input
-                                    value={v.sku}
-                                    onChange={(e) => {
-                                      const val = e.target.value.toUpperCase();
-                                      setVariantsList((prev) =>
-                                        prev.map((item, i) =>
-                                          i === vIdx
-                                            ? { ...item, sku: val }
-                                            : item,
-                                        ),
-                                      );
-                                    }}
-                                    className="w-28 px-1.5 py-1 bg-background border border-border rounded text-xs font-mono"
-                                  />
-                                </td>
-                                <td className="p-2">
-                                  <input
-                                    type="number"
-                                    step="0.01"
-                                    value={v.price}
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      setVariantsList((prev) =>
-                                        prev.map((item, i) =>
-                                          i === vIdx
-                                            ? { ...item, price: val }
-                                            : item,
-                                        ),
-                                      );
-                                    }}
-                                    className="w-20 px-1.5 py-1 bg-background border border-border rounded text-xs"
-                                  />
-                                </td>
-                                <td className="p-2">
-                                  <input
-                                    type="number"
-                                    step="0.01"
-                                    value={v.salePrice}
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      setVariantsList((prev) =>
-                                        prev.map((item, i) =>
-                                          i === vIdx
-                                            ? { ...item, salePrice: val }
-                                            : item,
-                                        ),
-                                      );
-                                    }}
-                                    className="w-20 px-1.5 py-1 bg-background border border-border rounded text-xs"
-                                  />
-                                </td>
-                                <td className="p-2">
-                                  <input
-                                    type="number"
-                                    value={v.stockQuantity}
-                                    onChange={(e) => {
-                                      const val = Number(e.target.value);
-                                      setVariantsList((prev) =>
-                                        prev.map((item, i) =>
-                                          i === vIdx
-                                            ? { ...item, stockQuantity: val }
-                                            : item,
-                                        ),
-                                      );
-                                    }}
-                                    className="w-16 px-1.5 py-1 bg-background border border-border rounded text-xs"
-                                  />
-                                </td>
-                                <td className="p-2 text-center">
-                                  <input
-                                    type="checkbox"
-                                    checked={v.isActive}
-                                    onChange={(e) => {
-                                      const checked = e.target.checked;
-                                      setVariantsList((prev) =>
-                                        prev.map((item, i) =>
-                                          i === vIdx
-                                            ? { ...item, isActive: checked }
-                                            : item,
-                                        ),
-                                      );
-                                    }}
-                                    className="accent-primary w-3.5 h-3.5 rounded"
-                                  />
-                                </td>
-                                <td className="p-2">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setVariantsList((prev) =>
-                                        prev.filter((_, i) => i !== vIdx),
-                                      )
-                                    }
-                                    className="text-muted-foreground hover:text-destructive"
-                                    title="Remove variant"
-                                  >
-                                    <X className="w-3.5 h-3.5" />
-                                  </button>
-                                </td>
-                              </tr>
-                            ))}
+                            {variantsList.map((v, vIdx) => {
+                              const fallbackImg = form.images?.[0];
+                              const previewSrc = v.image?.trim() || "";
+                              const isUploading = uploadingVariantIdx === vIdx;
+                              return (
+                                <tr key={vIdx} className="hover:bg-muted/30">
+                                  <td className="p-2.5 font-medium text-foreground max-w-[140px] truncate">
+                                    {v.combinationLabel}
+                                  </td>
+                                  <td className="p-2">
+                                    <div className="flex items-center gap-2">
+                                      <div className="relative w-10 h-10 rounded-lg border border-border bg-muted/40 overflow-hidden flex items-center justify-center shrink-0">
+                                        {isUploading ? (
+                                          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                                        ) : previewSrc ? (
+                                          <img
+                                            src={getProductThumbnailUrl(
+                                              previewSrc,
+                                            )}
+                                            alt={v.combinationLabel}
+                                            className="w-full h-full object-cover"
+                                          />
+                                        ) : fallbackImg ? (
+                                          <img
+                                            src={getProductThumbnailUrl(
+                                              fallbackImg,
+                                            )}
+                                            alt="Default main"
+                                            title="Uses main product image"
+                                            className="w-full h-full object-cover opacity-45"
+                                          />
+                                        ) : (
+                                          <ImageIcon className="w-4 h-4 text-muted-foreground/50" />
+                                        )}
+                                      </div>
+                                      <div className="flex flex-col gap-1">
+                                        <label
+                                          className={cn(
+                                            "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer border border-border bg-background hover:bg-muted transition-colors",
+                                            isUploading &&
+                                              "opacity-50 pointer-events-none",
+                                          )}
+                                        >
+                                          <Upload className="w-3 h-3" />
+                                          <span>
+                                            {previewSrc ? "Replace" : "Upload"}
+                                          </span>
+                                          <input
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                                            className="hidden"
+                                            disabled={isUploading}
+                                            onChange={(e) => {
+                                              const file =
+                                                e.target.files?.[0];
+                                              if (file) {
+                                                void handleVariantImageUpload(
+                                                  vIdx,
+                                                  file,
+                                                );
+                                              }
+                                              e.target.value = "";
+                                            }}
+                                          />
+                                        </label>
+                                        {previewSrc ? (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setVariantsList((prev) =>
+                                                prev.map((item, i) =>
+                                                  i === vIdx
+                                                    ? { ...item, image: "" }
+                                                    : item,
+                                                ),
+                                              )
+                                            }
+                                            className="inline-flex items-center gap-0.5 text-[10px] text-destructive hover:underline text-left"
+                                          >
+                                            <X className="w-2.5 h-2.5" /> Remove
+                                          </button>
+                                        ) : (
+                                          <span className="text-[10px] text-muted-foreground">
+                                            Uses main
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="p-2">
+                                    <input
+                                      value={v.sku}
+                                      onChange={(e) => {
+                                        const val =
+                                          e.target.value.toUpperCase();
+                                        setVariantsList((prev) =>
+                                          prev.map((item, i) =>
+                                            i === vIdx
+                                              ? { ...item, sku: val }
+                                              : item,
+                                          ),
+                                        );
+                                      }}
+                                      className="w-28 px-1.5 py-1 bg-background border border-border rounded text-xs font-mono"
+                                    />
+                                  </td>
+                                  <td className="p-2">
+                                    <input
+                                      type="number"
+                                      step="0.01"
+                                      value={v.price}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setVariantsList((prev) =>
+                                          prev.map((item, i) =>
+                                            i === vIdx
+                                              ? { ...item, price: val }
+                                              : item,
+                                          ),
+                                        );
+                                      }}
+                                      className="w-20 px-1.5 py-1 bg-background border border-border rounded text-xs"
+                                    />
+                                  </td>
+                                  <td className="p-2">
+                                    <input
+                                      type="number"
+                                      step="0.01"
+                                      value={v.salePrice}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setVariantsList((prev) =>
+                                          prev.map((item, i) =>
+                                            i === vIdx
+                                              ? { ...item, salePrice: val }
+                                              : item,
+                                          ),
+                                        );
+                                      }}
+                                      className="w-20 px-1.5 py-1 bg-background border border-border rounded text-xs"
+                                    />
+                                  </td>
+                                  <td className="p-2">
+                                    <input
+                                      type="number"
+                                      value={v.stockQuantity}
+                                      onChange={(e) => {
+                                        const val = Number(e.target.value);
+                                        setVariantsList((prev) =>
+                                          prev.map((item, i) =>
+                                            i === vIdx
+                                              ? { ...item, stockQuantity: val }
+                                              : item,
+                                          ),
+                                        );
+                                      }}
+                                      className="w-16 px-1.5 py-1 bg-background border border-border rounded text-xs"
+                                    />
+                                  </td>
+                                  <td className="p-2 text-center">
+                                    <input
+                                      type="checkbox"
+                                      checked={v.isActive}
+                                      onChange={(e) => {
+                                        const checked = e.target.checked;
+                                        setVariantsList((prev) =>
+                                          prev.map((item, i) =>
+                                            i === vIdx
+                                              ? { ...item, isActive: checked }
+                                              : item,
+                                          ),
+                                        );
+                                      }}
+                                      className="accent-primary w-3.5 h-3.5 rounded"
+                                    />
+                                  </td>
+                                  <td className="p-2">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setVariantsList((prev) =>
+                                          prev.filter((_, i) => i !== vIdx),
+                                        )
+                                      }
+                                      className="text-muted-foreground hover:text-destructive"
+                                      title="Remove variant"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -2107,13 +2297,21 @@ export default function ProductManager() {
               </button>
               <button
                 type="submit"
-                disabled={createMutation.isPending || updateMutation.isPending}
+                disabled={
+                  isSavingProduct ||
+                  createMutation.isPending ||
+                  updateMutation.isPending
+                }
                 className="px-6 py-2 gradient-primary text-white rounded-xl text-sm font-semibold shadow hover:opacity-90 transition-all disabled:opacity-60 flex items-center gap-2 cursor-pointer"
               >
-                {(createMutation.isPending || updateMutation.isPending) && (
+                {(isSavingProduct ||
+                  createMutation.isPending ||
+                  updateMutation.isPending) && (
                   <RefreshCw className="w-4 h-4 animate-spin" />
                 )}
-                {createMutation.isPending || updateMutation.isPending
+                {isSavingProduct ||
+                createMutation.isPending ||
+                updateMutation.isPending
                   ? "Saving..."
                   : editing
                     ? "Update Product"

@@ -251,6 +251,54 @@ export default function ProductDetails() {
 
   const product = data?.data;
 
+  // Options & Variants state (resolved before gallery images so active variant image takes priority)
+  const [selectedOptions, setSelectedOptions] = useState<
+    Record<string, string>
+  >({});
+  const options = useMemo(() => product?.options ?? [], [product?.options]);
+  const variants = useMemo(() => product?.variants ?? [], [product?.variants]);
+  const hasOptions =
+    options.length > 0 && options.some((opt) => (opt.values?.length ?? 0) > 0);
+
+  useEffect(() => {
+    if (hasOptions) {
+      const initial: Record<string, string> = {};
+      for (const opt of options) {
+        if (opt.values && opt.values.length > 0) {
+          initial[opt.id] = opt.values[0].id;
+        }
+      }
+      setSelectedOptions(initial);
+    } else {
+      setSelectedOptions({});
+    }
+  }, [product?.id, hasOptions, options]);
+
+  useEffect(() => {
+    if (!hasOptions || location.hash !== "#product-options") return;
+    const frame = window.requestAnimationFrame(() => {
+      document
+        .getElementById("product-options")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [hasOptions, location.hash, product?.id]);
+
+  const selectedVariant = useMemo(() => {
+    if (!hasOptions) {
+      return (
+        variants.find((v) => v.optionCombinationKey === "default") ??
+        variants[0]
+      );
+    }
+    const chosenValueIds = Object.values(selectedOptions);
+    if (chosenValueIds.length === 0) return undefined;
+    return variants.find((v) => {
+      if (!v.optionValues) return false;
+      return chosenValueIds.every((id) => v.optionValues!.includes(id));
+    });
+  }, [hasOptions, variants, selectedOptions]);
+
   // Reset state when navigating between products
   useEffect(() => {
     setSelectedImage(0);
@@ -259,7 +307,13 @@ export default function ProductDetails() {
     setQuantity(1);
   }, [slug]);
 
-  const displayImages = useMemo(() => {
+  // Focus the variant image automatically when switching variants
+  useEffect(() => {
+    setSelectedImage(0);
+    setIsZooming(false);
+  }, [selectedVariant?.id]);
+
+  const baseImages = useMemo(() => {
     const raw = product?.images;
     if (!raw) return [];
     let list: unknown[] = [];
@@ -277,6 +331,15 @@ export default function ProductDetails() {
       (img): img is string => typeof img === "string" && img.trim().length > 0,
     );
   }, [product?.images]);
+
+  const displayImages = useMemo(() => {
+    const variantImage = selectedVariant?.image?.trim();
+    if (!variantImage) return baseImages;
+    return [
+      variantImage,
+      ...baseImages.filter((img) => img !== variantImage),
+    ];
+  }, [baseImages, selectedVariant?.image]);
 
   const activeImageIndex = Math.min(
     selectedImage,
@@ -382,52 +445,6 @@ export default function ProductDetails() {
   const reviews = reviewsData?.data ?? [];
   const meta = reviewsData?.meta;
   const myReview = myReviewData?.data;
-
-  // Options & Variants state
-  const [selectedOptions, setSelectedOptions] = useState<
-    Record<string, string>
-  >({});
-  const options = useMemo(() => product?.options ?? [], [product?.options]);
-  const variants = useMemo(() => product?.variants ?? [], [product?.variants]);
-  const hasOptions =
-    options.length > 0 && options.some((opt) => (opt.values?.length ?? 0) > 0);
-
-  useEffect(() => {
-    if (hasOptions) {
-      const initial: Record<string, string> = {};
-      for (const opt of options) {
-        if (opt.values && opt.values.length > 0) {
-          initial[opt.id] = opt.values[0].id;
-        }
-      }
-      setSelectedOptions(initial);
-    }
-  }, [product?.id, hasOptions, options]);
-
-  useEffect(() => {
-    if (!hasOptions || location.hash !== "#product-options") return;
-    const frame = window.requestAnimationFrame(() => {
-      document
-        .getElementById("product-options")
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [hasOptions, location.hash, product?.id]);
-
-  const selectedVariant = useMemo(() => {
-    if (!hasOptions) {
-      return (
-        variants.find((v) => v.optionCombinationKey === "default") ??
-        variants[0]
-      );
-    }
-    const chosenValueIds = Object.values(selectedOptions);
-    if (chosenValueIds.length === 0) return undefined;
-    return variants.find((v) => {
-      if (!v.optionValues) return false;
-      return chosenValueIds.every((id) => v.optionValues!.includes(id));
-    });
-  }, [hasOptions, variants, selectedOptions]);
 
   const activePrice = selectedVariant
     ? (selectedVariant.salePrice ?? selectedVariant.price)
@@ -647,7 +664,7 @@ export default function ProductDetails() {
           >
             <AnimatePresence mode="wait">
               <motion.div
-                key={`${slug}-${activeImageIndex}`}
+                key={`${slug}-${selectedVariant?.id ?? "base"}-${activeImageIndex}`}
                 initial={{ opacity: 0, scale: 0.99 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0 }}

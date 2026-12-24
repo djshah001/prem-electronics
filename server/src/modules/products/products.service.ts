@@ -1,7 +1,7 @@
 import { productsRepository } from './products.repository.js';
 import { NotFoundError, ConflictError } from '../../core/errors/appError.js';
 import { buildPaginationMeta } from '../../core/utils/responseHandler.js';
-import type { CreateProductInput, UpdateProductInput, ProductQuery } from './products.schema.js';
+import type { CreateProductInput, UpdateProductInput, SaveProductVariantsInput, ProductQuery } from './products.schema.js';
 import { categoriesRepository } from '../categories/categories.repository.js';
 
 const assertEligibleCategory = async (categoryId: string) => {
@@ -36,28 +36,7 @@ export const productsService = {
     return productsRepository.getOptionsAndVariants(productId);
   },
 
-  async saveVariants(
-    productId: string,
-    data: {
-      options: Array<{
-        name: string;
-        displayOrder?: number;
-        values: Array<{ label: string; colorSwatch?: string; displayOrder?: number }>;
-      }>;
-      variants: Array<{
-        id?: string;
-        sku: string;
-        barcode?: string | null;
-        price: number;
-        salePrice?: number | null;
-        stockQuantity: number;
-        lowStockThreshold?: number;
-        isActive?: boolean;
-        optionCombinationKey: string;
-        optionValueLabels?: Array<{ optionName: string; valueLabel: string }>;
-      }>;
-    }
-  ) {
+  async saveVariants(productId: string, data: SaveProductVariantsInput) {
     const product = await productsRepository.findById(productId);
     if (!product) throw new NotFoundError('Product not found.');
     await productsRepository.saveOptionsAndVariants(productId, data.options || [], data.variants || []);

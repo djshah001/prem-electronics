@@ -17,7 +17,7 @@ export const cartRepository = {
       productId: products.id,
       variantId: cartItems.variantId,
       title: products.title,
-      image: sql<string | null>`${products.images}->>0`,
+      image: sql<string | null>`COALESCE(${productVariants.image}, ${products.images}->>0)`,
       price: sql<string>`COALESCE(${productVariants.price}, ${products.price})`,
       salePrice: sql<string | null>`COALESCE(${productVariants.salePrice}, ${products.salePrice})`,
       quantity: cartItems.quantity,

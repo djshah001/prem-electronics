@@ -25,7 +25,7 @@ const attachVariantFlags = async (productList: Product[]): Promise<ProductWithVa
 
   return productList.map((product) => ({
     ...product,
-    hasVariants: productsWithOptions.has(product.id),
+    hasVariants: product.productType === 'variable' || productsWithOptions.has(product.id),
   }));
 };
 
@@ -240,12 +240,74 @@ export const productsRepository = {
   },
 
   async update(id: string, data: Partial<NewProduct>): Promise<Product> {
-    const result = await db
-      .update(products)
-      .set({ ...data, updatedAt: new Date() })
-      .where(eq(products.id, id))
-      .returning();
-    return result[0];
+    return db.transaction(async (tx) => {
+      const result = await tx
+        .update(products)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(products.id, id))
+        .returning();
+      const updated = result[0];
+
+      if (updated && updated.productType === 'simple') {
+        await tx.delete(productOptions).where(eq(productOptions.productId, id));
+
+        const priceMinor = Math.round(Number(updated.price) * 100);
+        const salePriceMinor = updated.salePrice ? Math.round(Number(updated.salePrice) * 100) : null;
+        const [defaultVar] = await tx
+          .select()
+          .from(productVariants)
+          .where(and(eq(productVariants.productId, id), eq(productVariants.optionCombinationKey, 'default')))
+          .limit(1);
+
+        // Archive any active non-default variants and release SKU if it matches parent SKU
+        await tx
+          .update(productVariants)
+          .set({
+            sku: sql`CASE WHEN ${productVariants.sku} = ${updated.sku} THEN left(${productVariants.sku} || '__arch_' || left(${productVariants.id}::text, 6), 100) ELSE ${productVariants.sku} END`,
+            isActive: false,
+            updatedAt: new Date(),
+          })
+          .where(and(
+            eq(productVariants.productId, id),
+            sql`${productVariants.optionCombinationKey} <> 'default'`
+          ));
+
+        if (defaultVar) {
+          await tx
+            .update(productVariants)
+            .set({
+              sku: updated.sku,
+              barcode: updated.barcode,
+              price: updated.price,
+              salePrice: updated.salePrice,
+              priceMinor,
+              salePriceMinor,
+              stockQuantity: updated.stock,
+              lowStockThreshold: updated.lowStockThreshold,
+              isActive: updated.isActive,
+              updatedAt: new Date(),
+            })
+            .where(eq(productVariants.id, defaultVar.id));
+        } else {
+          await tx.insert(productVariants).values({
+            productId: id,
+            sku: updated.sku,
+            barcode: updated.barcode,
+            price: updated.price,
+            salePrice: updated.salePrice,
+            priceMinor,
+            salePriceMinor,
+            stockQuantity: updated.stock,
+            lowStockThreshold: updated.lowStockThreshold,
+            image: null,
+            isActive: updated.isActive,
+            optionCombinationKey: 'default',
+          });
+        }
+      }
+
+      return updated;
+    });
   },
 
   async decrementStock(id: string, quantity: number): Promise<void> {
@@ -364,15 +426,21 @@ export const productsRepository = {
           .where(inArray(variantOptionValues.variantId, variantIds))
       : [];
 
+    const variantsWithMappings = variants.map((v) => ({
+      ...v,
+      optionValues: mappings.filter((m) => m.variantId === v.id).map((m) => m.optionValueId),
+    }));
+
+    const visibleVariants = options.length > 0
+      ? variantsWithMappings.filter((v) => v.optionValues.length > 0)
+      : variantsWithMappings.filter((v) => v.optionCombinationKey === 'default');
+
     return {
       options: options.map((opt) => ({
         ...opt,
         values: values.filter((v) => v.optionId === opt.id),
       })),
-      variants: variants.map((v) => ({
-        ...v,
-        optionValues: mappings.filter((m) => m.variantId === v.id).map((m) => m.optionValueId),
-      })),
+      variants: visibleVariants,
     };
   },
 
@@ -391,16 +459,89 @@ export const productsRepository = {
       salePrice?: number | null;
       stockQuantity: number;
       lowStockThreshold?: number;
+      image?: string | null;
       isActive?: boolean;
       optionCombinationKey: string;
       optionValueLabels?: Array<{ optionName: string; valueLabel: string }>;
     }>
   ) {
     return db.transaction(async (tx) => {
-      // 1. Delete existing options and option values (cascades)
+      const [product] = await tx.select().from(products).where(eq(products.id, productId)).limit(1);
+      if (!product) return;
+
+      // 1. Delete existing options and option values (cascades to variantOptionValues)
       await tx.delete(productOptions).where(eq(productOptions.productId, productId));
 
-      // 2. Insert new options and values
+      const existingVariants = await tx
+        .select()
+        .from(productVariants)
+        .where(eq(productVariants.productId, productId));
+
+      // Simple Product Mode: archive non-default variants (preserve for historical order_items FK)
+      // and ensure an active 'default' variant matches the parent product fields.
+      if (optionsData.length === 0) {
+        const nonDefaultVariants = existingVariants.filter((v) => v.optionCombinationKey !== 'default');
+        for (const v of nonDefaultVariants) {
+          const archivedSku = v.sku === product.sku
+            ? `${v.sku}__arch_${v.id.slice(0, 6)}`.slice(0, 100)
+            : v.sku;
+          await tx
+            .update(productVariants)
+            .set({
+              sku: archivedSku,
+              isActive: false,
+              updatedAt: new Date(),
+            })
+            .where(eq(productVariants.id, v.id));
+        }
+
+        const priceMinor = Math.round(Number(product.price) * 100);
+        const salePriceMinor = product.salePrice ? Math.round(Number(product.salePrice) * 100) : null;
+        const defaultVariant = existingVariants.find((v) => v.optionCombinationKey === 'default');
+
+        if (defaultVariant) {
+          await tx.delete(variantOptionValues).where(eq(variantOptionValues.variantId, defaultVariant.id));
+          await tx
+            .update(productVariants)
+            .set({
+              sku: product.sku,
+              barcode: product.barcode,
+              price: product.price,
+              salePrice: product.salePrice,
+              priceMinor,
+              salePriceMinor,
+              stockQuantity: product.stock,
+              lowStockThreshold: product.lowStockThreshold,
+              image: null,
+              isActive: product.isActive,
+              updatedAt: new Date(),
+            })
+            .where(eq(productVariants.id, defaultVariant.id));
+        } else {
+          await tx.insert(productVariants).values({
+            productId,
+            sku: product.sku,
+            barcode: product.barcode,
+            price: product.price,
+            salePrice: product.salePrice,
+            priceMinor,
+            salePriceMinor,
+            stockQuantity: product.stock,
+            lowStockThreshold: product.lowStockThreshold,
+            image: null,
+            isActive: product.isActive,
+            optionCombinationKey: 'default',
+          });
+        }
+
+        await tx
+          .update(products)
+          .set({ productType: 'simple', updatedAt: new Date() })
+          .where(eq(products.id, productId));
+        return;
+      }
+
+      // 2. Variable Product Mode: insert new options and values
       const labelToValueId = new Map<string, { optionId: string; valueId: string }>();
 
       for (let i = 0; i < optionsData.length; i++) {
@@ -437,23 +578,79 @@ export const productsRepository = {
         }
       }
 
-      // 3. Upsert variants
-      const existingVariants = await tx
-        .select()
-        .from(productVariants)
-        .where(eq(productVariants.productId, productId));
-      const existingSkuMap = new Map(existingVariants.map((v) => [v.sku, v]));
+      // 3. Upsert submitted variants (match by id, then optionCombinationKey, then non-default sku)
+      const existingById = new Map(existingVariants.map((v) => [v.id, v]));
+      const existingNonDefaultBySku = new Map(
+        existingVariants
+          .filter((v) => v.optionCombinationKey !== 'default')
+          .map((v) => [v.sku, v])
+      );
+      const existingBySku = new Map(existingVariants.map((v) => [v.sku, v]));
+      const existingByCombo = new Map(
+        existingVariants
+          .filter((v) => v.optionCombinationKey !== 'default')
+          .map((v) => [v.optionCombinationKey, v])
+      );
 
-      for (const v of variantsData) {
+      const matchedVariantTargets = new Map<number, typeof existingVariants[number]>();
+      const keptExistingIds = new Set<string>();
+
+      variantsData.forEach((v, idx) => {
+        const idMatch = v.id ? existingById.get(v.id) : undefined;
+        const match =
+          (idMatch && idMatch.optionCombinationKey !== 'default' ? idMatch : undefined) ??
+          existingByCombo.get(v.optionCombinationKey) ??
+          existingNonDefaultBySku.get(v.sku);
+        if (match && !keptExistingIds.has(match.id)) {
+          matchedVariantTargets.set(idx, match);
+          keptExistingIds.add(match.id);
+        }
+      });
+
+      // Deactivate any unreferenced existing variants (including 'default' and removed combos)
+      // and free up SKUs so newly assigned SKUs never violate uniqueness.
+      const submittedSkus = new Set(variantsData.map((v) => v.sku));
+      for (const oldVar of existingVariants) {
+        if (!keptExistingIds.has(oldVar.id)) {
+          const safeSku = submittedSkus.has(oldVar.sku)
+            ? `${oldVar.sku}__arch_${oldVar.id.slice(0, 6)}`.slice(0, 100)
+            : oldVar.sku;
+          await tx
+            .update(productVariants)
+            .set({
+              sku: safeSku,
+              isActive: false,
+              updatedAt: new Date(),
+            })
+            .where(eq(productVariants.id, oldVar.id));
+        }
+      }
+
+      const activeSavedVariants: Array<{ price: number; salePrice: number | null; stockQuantity: number }> = [];
+
+      for (let idx = 0; idx < variantsData.length; idx++) {
+        const v = variantsData[idx];
         const priceMinor = Math.round(Number(v.price) * 100);
         const salePriceMinor = v.salePrice ? Math.round(Number(v.salePrice) * 100) : null;
-        const existing = existingSkuMap.get(v.sku);
+        const normalizedImage = v.image && v.image.trim() !== '' ? v.image.trim() : null;
+        const isActive = v.isActive ?? true;
+        const existing = matchedVariantTargets.get(idx);
+
+        // If another kept row temporarily holds v.sku, release it before updating
+        const skuHolder = existingBySku.get(v.sku);
+        if (skuHolder && (!existing || skuHolder.id !== existing.id) && keptExistingIds.has(skuHolder.id)) {
+          await tx
+            .update(productVariants)
+            .set({ sku: `${skuHolder.sku}__tmp_${skuHolder.id.slice(0, 6)}`.slice(0, 100) })
+            .where(eq(productVariants.id, skuHolder.id));
+        }
 
         let variantId: string;
         if (existing) {
           const [updated] = await tx
             .update(productVariants)
             .set({
+              sku: v.sku,
               barcode: v.barcode ?? null,
               price: String(v.price),
               salePrice: v.salePrice ? String(v.salePrice) : null,
@@ -461,7 +658,8 @@ export const productsRepository = {
               salePriceMinor,
               stockQuantity: v.stockQuantity,
               lowStockThreshold: v.lowStockThreshold ?? 5,
-              isActive: v.isActive ?? true,
+              image: normalizedImage,
+              isActive,
               optionCombinationKey: v.optionCombinationKey,
               updatedAt: new Date(),
             })
@@ -482,14 +680,22 @@ export const productsRepository = {
               salePriceMinor,
               stockQuantity: v.stockQuantity,
               lowStockThreshold: v.lowStockThreshold ?? 5,
-              isActive: v.isActive ?? true,
+              image: normalizedImage,
+              isActive,
               optionCombinationKey: v.optionCombinationKey,
             })
             .returning();
           variantId = inserted.id;
         }
 
-        // Link option values from optionValueLabels
+        if (isActive) {
+          activeSavedVariants.push({
+            price: Number(v.price),
+            salePrice: v.salePrice != null ? Number(v.salePrice) : null,
+            stockQuantity: v.stockQuantity,
+          });
+        }
+
         if (v.optionValueLabels && v.optionValueLabels.length > 0) {
           for (const pair of v.optionValueLabels) {
             const key = `${pair.optionName.trim().toLowerCase()}:::${pair.valueLabel.trim().toLowerCase()}`;
@@ -508,20 +714,31 @@ export const productsRepository = {
         }
       }
 
-      // 4. Update product aggregate stock & price from active variants
-      const allProductVariants = await tx
-        .select()
-        .from(productVariants)
-        .where(and(eq(productVariants.productId, productId), eq(productVariants.isActive, true)));
-      
-      if (allProductVariants.length > 0) {
-        const totalStock = allProductVariants.reduce((sum, v) => sum + v.stockQuantity, 0);
-        const minPrice = allProductVariants.reduce((min, v) => Math.min(min, Number(v.price)), Infinity);
+      // 4. Update product aggregate stock, lowest price, and productType from active variants
+      const totalStock = activeSavedVariants.reduce((sum, v) => sum + v.stockQuantity, 0);
+      if (activeSavedVariants.length > 0) {
+        const lowestVariant = activeSavedVariants.reduce((best, curr) => {
+          const bestEff = best.salePrice ?? best.price;
+          const currEff = curr.salePrice ?? curr.price;
+          return currEff < bestEff ? curr : best;
+        }, activeSavedVariants[0]);
+
         await tx
           .update(products)
           .set({
+            productType: 'variable',
             stock: totalStock,
-            price: isFinite(minPrice) ? String(minPrice) : undefined,
+            price: String(lowestVariant.price),
+            salePrice: lowestVariant.salePrice != null ? String(lowestVariant.salePrice) : null,
+            updatedAt: new Date(),
+          })
+          .where(eq(products.id, productId));
+      } else {
+        await tx
+          .update(products)
+          .set({
+            productType: 'variable',
+            stock: 0,
             updatedAt: new Date(),
           })
           .where(eq(products.id, productId));

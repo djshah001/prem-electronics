@@ -33,6 +33,7 @@ export const products = pgTable('products', {
   brand: varchar('brand', { length: 100 }),
   hsnCode: varchar('hsn_code', { length: 20 }),
   gstRateBps: integer('gst_rate_bps'),
+  productType: varchar('product_type', { length: 20 }).default('simple').notNull(),
   categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
   isActive: boolean('is_active').default(true).notNull(),
   isFeatured: boolean('is_featured').default(false).notNull(),

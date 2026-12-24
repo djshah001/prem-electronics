@@ -54,6 +54,7 @@ export const productVariants = pgTable('product_variants', {
   stockQuantity: integer('stock_quantity').default(0).notNull(),
   reservedQuantity: integer('reserved_quantity').default(0).notNull(),
   lowStockThreshold: integer('low_stock_threshold').default(5).notNull(),
+  image: varchar('image', { length: 2048 }),
   isActive: boolean('is_active').default(true).notNull(),
   optionCombinationKey: varchar('option_combination_key', { length: 255 }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

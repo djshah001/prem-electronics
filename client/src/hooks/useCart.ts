@@ -58,7 +58,7 @@ export const useCart = () => {
   const addToCart = (
     product: CartProduct,
     quantity = 1,
-    variant?: { id: string; price: string; salePrice?: string | null; stockQuantity: number; sku: string; optionCombinationKey?: string }
+    variant?: { id: string; price: string; salePrice?: string | null; stockQuantity: number; sku: string; optionCombinationKey?: string; image?: string | null }
   ) => {
     const isAvailable = variant ? (variant.stockQuantity > 0) : (product.isActive && product.stock > 0);
     const availableStock = variant ? variant.stockQuantity : product.stock;
@@ -94,7 +94,7 @@ export const useCart = () => {
           productId: product.id,
           variantId: variant?.id,
           title: product.title,
-          image: product.images?.[0],
+          image: variant?.image || product.images?.[0],
           price: variant ? variant.price : product.price,
           salePrice: (variant ? variant.salePrice : product.salePrice) ?? undefined,
           quantity: Math.min(quantity, availableStock, 99),
