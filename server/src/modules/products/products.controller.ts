@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { productsService } from './products.service.js';
-import { createProductSchema, updateProductSchema, productQuerySchema, productAdminQuerySchema, productBulkSchema } from './products.schema.js';
+import { createProductSchema, updateProductSchema, saveProductVariantsSchema, productQuerySchema, productAdminQuerySchema, productBulkSchema } from './products.schema.js';
 import { sendSuccess, sendCreated, sendNoContent } from '../../core/utils/responseHandler.js';
 
 export const productsController = {
@@ -31,7 +31,8 @@ export const productsController = {
   },
 
   async saveVariants(req: Request, res: Response) {
-    const data = await productsService.saveVariants(req.params.id as string, req.body);
+    const input = saveProductVariantsSchema.parse(req.body);
+    const data = await productsService.saveVariants(req.params.id as string, input);
     sendSuccess(res, data, 'Product variants saved successfully.');
   },
 

@@ -94,6 +94,7 @@ export const cartService = {
         let price = Number(product.salePrice ?? product.price);
         let sku = product.sku;
         let availableStock = product.stock;
+        let variantImage: string | null = null;
         let variantInfo: Record<string, unknown> = {};
         let resolvedVariantId: string | null = item.variantId ?? null;
 
@@ -109,6 +110,7 @@ export const cartService = {
           price = Number(variant.salePrice ?? variant.price);
           sku = variant.sku;
           availableStock = variant.stockQuantity;
+          variantImage = variant.image ?? null;
           resolvedVariantId = variant.id;
           variantInfo = {
             variantId: variant.id,
@@ -132,7 +134,7 @@ export const cartService = {
           title: product.title,
           categoryId: category.id,
           categoryName: category.name,
-          image: (product.images as string[])?.[0] ?? null,
+          image: variantImage || ((product.images as string[])?.[0] ?? null),
           quantity: item.quantity,
           unitPrice: price,
           unitPriceMinor: Math.round(price * 100),

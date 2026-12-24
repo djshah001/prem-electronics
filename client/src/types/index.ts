@@ -175,6 +175,7 @@ export interface ProductVariant {
   stockQuantity: number;
   reservedQuantity: number;
   lowStockThreshold: number;
+  image?: string | null;
   isActive: boolean;
   optionCombinationKey: string;
   optionValues?: string[];
@@ -197,6 +198,7 @@ export interface Product {
   brand?: string;
   hsnCode?: string;
   gstRateBps?: number;
+  productType?: 'simple' | 'variable';
   categoryId?: string;
   isActive: boolean;
   isFeatured: boolean;
