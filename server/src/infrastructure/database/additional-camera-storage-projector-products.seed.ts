@@ -4038,6 +4038,16 @@ const RAW_PRODUCTS: ProductSeedSpec[] = [
 async function seedAdditionalCatalog() {
   logger.info('🌱 Starting standalone seed: Instax Cameras, External HDDs (Toshiba/WD/Seagate), SanDisk SSDs, Zebronics Projectors...');
 
+  // 0. Ensure schema columns from migration 0025 exist cleanly even if db:migrate hasn't run yet
+  await pool.query(`
+    ALTER TABLE "products" ADD COLUMN IF NOT EXISTS "product_type" varchar(20) DEFAULT 'simple' NOT NULL;
+    ALTER TABLE "product_variants" ADD COLUMN IF NOT EXISTS "image" varchar(2048);
+    UPDATE "products" p
+    SET "product_type" = 'variable'
+    WHERE p."product_type" = 'simple'
+      AND EXISTS (SELECT 1 FROM "product_options" po WHERE po."product_id" = p."id");
+  `);
+
   // 1. Ensure parent main categories & minimum necessary subcategories exist cleanly
   const requiredParents = [
     {
