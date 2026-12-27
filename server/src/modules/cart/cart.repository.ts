@@ -1,6 +1,16 @@
-import { and, eq, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../../infrastructure/database/db.js';
-import { carts, cartItems, cartMergeOperations, products, productVariants } from '../../infrastructure/database/schema/index.js';
+import {
+  carts,
+  cartItems,
+  cartMergeOperations,
+  products,
+  productVariants,
+  productOptions,
+  productOptionValues,
+  variantOptionValues,
+} from '../../infrastructure/database/schema/index.js';
+import { formatSelectedVariantLabel } from '../../core/utils/variantDisplay.js';
 
 type DatabaseExecutor = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -13,7 +23,7 @@ const ensureCart = async (executor: typeof db | DatabaseExecutor, userId: string
 export const cartRepository = {
   async getItems(userId: string) {
     const cart = await ensureCart(db, userId);
-    return db.select({
+    const rows = await db.select({
       productId: products.id,
       variantId: cartItems.variantId,
       title: products.title,
@@ -31,6 +41,39 @@ export const cartRepository = {
       .leftJoin(productVariants, eq(productVariants.id, cartItems.variantId))
       .where(eq(cartItems.cartId, cart.id))
       .orderBy(cartItems.createdAt);
+
+    const variantIds = Array.from(new Set(rows.map((r) => r.variantId).filter((id): id is string => Boolean(id))));
+    const optionMap = new Map<string, Array<{ name: string; value: string }>>();
+
+    if (variantIds.length > 0) {
+      const optionRows = await db
+        .select({
+          variantId: variantOptionValues.variantId,
+          optionName: productOptions.name,
+          valueLabel: productOptionValues.label,
+        })
+        .from(variantOptionValues)
+        .innerJoin(productOptions, eq(productOptions.id, variantOptionValues.optionId))
+        .innerJoin(productOptionValues, eq(productOptionValues.id, variantOptionValues.optionValueId))
+        .where(inArray(variantOptionValues.variantId, variantIds))
+        .orderBy(asc(productOptions.displayOrder), asc(productOptionValues.displayOrder));
+
+      for (const row of optionRows) {
+        const list = optionMap.get(row.variantId) ?? [];
+        list.push({ name: row.optionName, value: row.valueLabel });
+        optionMap.set(row.variantId, list);
+      }
+    }
+
+    return rows.map((item) => {
+      const variantOptions = item.variantId ? (optionMap.get(item.variantId) ?? []) : [];
+      const variantLabel = formatSelectedVariantLabel(variantOptions, item.optionCombinationKey);
+      return {
+        ...item,
+        variantOptions,
+        variantLabel,
+      };
+    });
   },
 
   async mergeIdempotent(userId: string, idempotencyToken: string, guestItems: Array<{ productId: string; variantId?: string; quantity: number }>) {

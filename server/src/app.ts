@@ -36,6 +36,7 @@ import notificationsRoutes from './modules/notifications/notifications.routes.js
 import navbarMasterRoutes from './modules/navbarMaster/navbarMaster.routes.js';
 import { seoRouter } from './modules/seo/seo.routes.js';
 import contactRoutes from './modules/contact/contact.routes.js';
+import locationsRoutes from './modules/locations/locations.routes.js';
 
 const app = express();
 
@@ -151,6 +152,7 @@ app.use('/api/v1/admin/banners', bannerAdminRouter);
 app.use('/api/v1/admin/notifications', notificationsRoutes);
 app.use('/api/v1/navbar', navbarMasterRoutes);
 app.use('/api/v1/contact', contactRoutes);
+app.use('/api/v1/locations', locationsRoutes);
 
 // ─── Favicon (prevent 404 noise) ─────────────────────────────────────────
 app.get('/favicon.jpg', (_req, res) => {

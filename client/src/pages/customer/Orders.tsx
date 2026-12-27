@@ -23,6 +23,7 @@ import { Link } from "react-router-dom";
 import { clsx } from "clsx";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
+import { resolveItemVariantLabel } from "../../lib/variant";
 
 const STATUS_CONFIG: Record<
   string,
@@ -520,16 +521,29 @@ export default function Orders() {
 
                         {/* Title and quantity description */}
                         <div className="min-w-0 flex-1">
-                          <p className="font-semibold text-sm text-foreground truncate">
-                            {items[0]?.productTitle ??
-                              `Order with ${totalItemsCount} item${totalItemsCount > 1 ? "s" : ""}`}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold text-sm text-foreground truncate">
+                              {items[0]?.productTitle ??
+                                `Order with ${totalItemsCount} item${totalItemsCount > 1 ? "s" : ""}`}
+                            </p>
+                            {items[0] && (() => {
+                              const firstVariant = resolveItemVariantLabel(items[0]);
+                              return firstVariant ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-primary/10 text-primary text-[11px] font-semibold">
+                                  {firstVariant}
+                                </span>
+                              ) : null;
+                            })()}
+                          </div>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             {items.length === 1
                               ? `Quantity: ${items[0]?.quantity}`
                               : `${totalItemsCount} items total · ${items
                                   .slice(1, 3)
-                                  .map((i) => i.productTitle)
+                                  .map((i) => {
+                                    const vl = resolveItemVariantLabel(i);
+                                    return vl ? `${i.productTitle} (${vl})` : i.productTitle;
+                                  })
                                   .filter(Boolean)
                                   .join(", ")}${items.length > 3 ? "..." : ""}`}
                           </p>

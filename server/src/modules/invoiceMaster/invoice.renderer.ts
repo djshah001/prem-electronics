@@ -1,10 +1,12 @@
 import fs from "node:fs";
 import PDFDocument from "pdfkit";
+import { formatSelectedVariantLabel } from "../../core/utils/variantDisplay.js";
 
 export type InvoiceItem = {
   productTitle?: string | null;
   hsnCodeSnapshot?: string | null;
   skuSnapshot?: string | null;
+  variantSnapshot?: Record<string, unknown> | null;
   quantity: number;
   priceAtPurchase: number;
   unitPriceMinor: number;
@@ -509,7 +511,18 @@ export async function renderInvoicePdf(
         ? Math.round(item.priceAtPurchase * 100)
         : Math.round((taxableMinor + lineTaxMinor) / Math.max(qty, 1));
 
-    const descText = `${(item.productTitle ?? "Product").toUpperCase()}${item.skuSnapshot ? `\nSKU: ${item.skuSnapshot}` : ""}`;
+    const vs = item.variantSnapshot as Record<string, any> | undefined;
+    const variantLabel =
+      (typeof vs?.variantLabel === "string" && vs.variantLabel.trim()) ||
+      formatSelectedVariantLabel(
+        Array.isArray(vs?.selectedOptions) ? vs.selectedOptions : undefined,
+        typeof vs?.optionCombinationKey === "string" ? vs.optionCombinationKey : undefined,
+      );
+    const metaParts = [
+      variantLabel ? `Variant: ${variantLabel}` : "",
+      item.skuSnapshot ? `SKU: ${item.skuSnapshot}` : "",
+    ].filter(Boolean);
+    const descText = `${(item.productTitle ?? "Product").toUpperCase()}${metaParts.length > 0 ? `\n${metaParts.join(" | ")}` : ""}`;
     doc.font("Helvetica-Bold").fontSize(8);
     const rowHeight = Math.max(
       16,

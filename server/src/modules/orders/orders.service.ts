@@ -93,20 +93,28 @@ export const ordersService = {
       if (!env.MERCHANT_ADDRESS) throw new AppError('Company checkout is unavailable until the merchant invoice address is configured.', 503);
       businessProfile = await businessesRepository.findById(input.businessProfileId!, userId);
       if (!businessProfile) throw new NotFoundError('Business profile not found for this account.');
-      const verification = await businessesRepository.findVerificationById(businessProfile.verificationId, userId);
-      if (!verification || verification.expiresAt <= new Date()) throw new AppError('GST verification is stale. Reverify this business before checkout.', 409);
-      if (verification.registrationStatus !== 'active' || businessProfile.registrationStatus !== 'active') {
-        throw new AppError('The selected GST registration is not active.', 409);
+      if (!isValidGstin(businessProfile.gstin)) {
+        throw new AppError('The selected business profile does not have a structurally valid GSTIN.', 400);
       }
       buyerBusinessSnapshot = {
-        profileId: businessProfile.id, verificationId: verification.id, gstin: verification.gstin,
-        legalName: verification.legalName, tradeName: verification.tradeName, taxpayerType: verification.taxpayerType,
-        registrationStatus: verification.registrationStatus, registrationStateCode: verification.stateCode,
-        registrationStateName: verification.stateName, registeredAddress: verification.principalAddress,
-        billingAddress: businessProfile.billingAddress, contactPerson: businessProfile.contactPerson,
-        contactPhone: businessProfile.contactPhone, contactEmail: businessProfile.contactEmail,
-        verifiedAt: verification.checkedAt.toISOString(), profileVersion: businessProfile.version,
-        authorizedRepresentative: true as const, purchaseOrderReference: input.purchaseOrderReference,
+        profileId: businessProfile.id,
+        verificationId: businessProfile.verificationId,
+        gstin: businessProfile.gstin,
+        legalName: businessProfile.legalName,
+        tradeName: businessProfile.tradeName,
+        taxpayerType: businessProfile.taxpayerType,
+        registrationStatus: businessProfile.registrationStatus,
+        registrationStateCode: businessProfile.registrationStateCode,
+        registrationStateName: businessProfile.registrationStateName,
+        registeredAddress: businessProfile.registeredAddress,
+        billingAddress: businessProfile.billingAddress,
+        contactPerson: businessProfile.contactPerson,
+        contactPhone: businessProfile.contactPhone,
+        contactEmail: businessProfile.contactEmail,
+        verifiedAt: businessProfile.verifiedAt.toISOString(),
+        profileVersion: businessProfile.version,
+        authorizedRepresentative: true as const,
+        purchaseOrderReference: input.purchaseOrderReference,
       };
     }
 

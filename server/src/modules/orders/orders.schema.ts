@@ -12,6 +12,7 @@ export const createOrderSchema = z.object({
     phone: z.string(),
     street: z.string(),
     city: z.string(),
+    district: z.string().optional(),
     state: z.string(),
     pincode: z.string(),
     country: z.string().default('India'),

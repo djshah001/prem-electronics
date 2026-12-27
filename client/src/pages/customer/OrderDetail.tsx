@@ -13,6 +13,7 @@ import type { Order, OrderItem } from '../../types';
 import { clsx } from 'clsx';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
+import { resolveItemVariantLabel } from '../../lib/variant';
 
 interface OrderDetailData extends Order {
   items: (OrderItem & { productImages?: string[]; productSlug?: string })[];
@@ -417,6 +418,7 @@ export default function OrderDetail() {
               {(order.items ?? []).map((item) => {
                 const imgSrc = item.productImages?.[0] || item.imageSnapshot;
                 const variant = (item.variantSnapshot as any) ?? {};
+                const variantLabel = resolveItemVariantLabel(item);
                 const lineTotal = Number(item.priceAtPurchase) * item.quantity;
 
                 return (
@@ -442,6 +444,12 @@ export default function OrderDetail() {
 
                       {/* Snapshots & Badges */}
                       <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                        {variantLabel && (
+                          <span className="text-xs font-semibold px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
+                            {variantLabel}
+                          </span>
+                        )}
+
                         <span className="text-xs font-semibold px-2 py-0.5 rounded bg-muted text-muted-foreground">
                           Qty: {item.quantity}
                         </span>

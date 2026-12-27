@@ -9,6 +9,7 @@ import { TurnstileWidget } from '../../components/shared/TurnstileWidget';
 import { useAuth } from '../../hooks/useAuth';
 import type { AuthResponse, OtpChallengeResponse, RegisterOtpRequestPayload } from '../../types';
 import { normalizePhoneInput, secondsUntil } from './authHelpers';
+import { validateGstin } from '../../lib/gstin';
 
 type Step = 'form' | 'otp';
 
@@ -52,6 +53,10 @@ export default function Register() {
     if (phone.length !== 10) return toast.error('Enter a valid 10-digit Indian mobile number.');
     if (password.length < 8) return toast.error('Password must be at least 8 characters.');
     if (password !== confirmPassword) return toast.error('Passwords do not match.');
+    if (gstin.trim()) {
+      const gstCheck = validateGstin(gstin);
+      if (!gstCheck.valid) return toast.error(gstCheck.error ?? 'Enter a valid 15-character GSTIN.');
+    }
     if (!turnstileToken) return toast.error('Please complete the security verification before continuing.');
 
     const payload: RegisterOtpRequestPayload = {
@@ -279,6 +284,21 @@ export default function Register() {
                   placeholder="Set up company purchasing after sign-up"
                   className="mt-1.5 w-full rounded-xl border border-border bg-card px-4 py-3 font-mono outline-none focus:ring-2 focus:ring-primary/40"
                 />
+                {(() => {
+                  const validation = validateGstin(gstin);
+                  if (!validation.normalizedGstin) return null;
+                  if (validation.valid) {
+                    return (
+                      <span className="mt-1 block text-xs text-emerald-500">
+                        GSTIN format is valid ({validation.stateName}, Code: {validation.stateCode}). Enter business details after OTP verification.
+                      </span>
+                    );
+                  }
+                  if (validation.normalizedGstin.length >= 15) {
+                    return <span className="mt-1 block text-xs text-destructive">{validation.error}</span>;
+                  }
+                  return null;
+                })()}
               </label>
 
               <label className="flex items-start gap-3 rounded-xl border border-border p-3 text-sm">

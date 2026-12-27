@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { ArrowRight, CheckCircle, Home, Package, Printer } from 'lucide-react';
 import { api } from '../../api/axiosClient';
 import type { Order } from '../../types';
+import { resolveItemVariantLabel } from '../../lib/variant';
 
 const formatPrice = (price: string | number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(price));
 
@@ -30,7 +31,29 @@ export default function OrderSuccess() {
       <section className="bg-card rounded-2xl border border-border p-6 text-left mb-8">
         <div className="flex items-center justify-between mb-4"><h2 className="font-bold font-['Outfit'] flex items-center gap-2"><Package className="w-4 h-4 text-primary" /> Invoice</h2><span className="text-xs text-muted-foreground">{new Date(order.createdAt).toLocaleDateString('en-IN')}</span></div>
         <div className="space-y-2 text-sm">
-          {order.items?.map((item) => <div key={item.id} className="flex justify-between gap-4 pb-2 mb-2 border-b border-border/60"><span>{item.productTitle ?? 'Product'} × {item.quantity}</span><span>{formatPrice(Number(item.priceAtPurchase) * item.quantity)}</span></div>)}
+          {order.items?.map((item) => {
+            const variantLabel = resolveItemVariantLabel(item);
+            return (
+              <div key={item.id} className="flex justify-between gap-4 pb-2 mb-2 border-b border-border/60">
+                <div>
+                  <span>{item.productTitle ?? 'Product'} × {item.quantity}</span>
+                  {(variantLabel || item.skuSnapshot) && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      {variantLabel && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-primary/10 text-primary text-xs font-semibold">
+                          {variantLabel}
+                        </span>
+                      )}
+                      {item.skuSnapshot && (
+                        <span className="text-[11px] font-mono text-muted-foreground">SKU: {item.skuSnapshot}</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <span className="font-medium shrink-0">{formatPrice(Number(item.priceAtPurchase) * item.quantity)}</span>
+              </div>
+            );
+          })}
           <div className="flex justify-between"><span className="text-muted-foreground">Subtotal (Incl. 18% GST)</span><span>{formatPrice(order.subtotal)}</span></div>
           {Number(order.discount) > 0 && <div className="flex justify-between text-green-500"><span>Discount</span><span>-{formatPrice(order.discount)}</span></div>}
           <div className="flex justify-between"><span className="text-muted-foreground">Shipping</span><span>{Number(order.shipping) === 0 ? 'FREE' : formatPrice(order.shipping)}</span></div>
