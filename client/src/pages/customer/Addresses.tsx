@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Edit3, MapPin, Plus, Star, Trash2, X } from 'lucide-react';
+import { Check, Edit3, Loader2, MapPin, Plus, Star, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../api/axiosClient';
+import { usePincodeLookup } from '../../hooks/usePincodeLookup';
 import type { Address } from '../../types';
 
-type AddressForm = Omit<Address, 'id' | 'userId'>;
+type AddressForm = Omit<Address, 'id' | 'userId'> & { district?: string };
 const emptyForm: AddressForm = {
-  type: 'shipping', fullName: '', phone: '', street: '', city: '', state: '', pincode: '', country: 'India', isDefault: false,
+  type: 'shipping', fullName: '', phone: '', street: '', city: '', district: '', state: '', pincode: '', country: 'India', isDefault: false,
 };
 
 export default function Addresses() {
@@ -21,6 +22,19 @@ export default function Addresses() {
 
   const closeForm = () => { setShowForm(false); setEditingId(null); setForm(emptyForm); };
   const set = <K extends keyof AddressForm>(key: K, value: AddressForm[K]) => setForm((current) => ({ ...current, [key]: value }));
+
+  const { loading: pinLoading, error: pinError, resolvedPin } = usePincodeLookup(form.pincode, {
+    enabled: showForm,
+    onResolved: (loc) => {
+      setForm((current) => ({
+        ...current,
+        city: loc.city || current.city,
+        district: loc.district || current.district,
+        state: loc.state || current.state,
+        country: loc.country || current.country,
+      }));
+    },
+  });
 
   const saveMutation = useMutation({
     mutationFn: () => editingId ? api.put<Address>(`/users/addresses/${editingId}`, form) : api.post<Address>('/users/addresses', form),
@@ -41,7 +55,7 @@ export default function Addresses() {
   });
 
   const startEdit = (address: Address) => {
-    setForm({ type: address.type, fullName: address.fullName, phone: address.phone, street: address.street, city: address.city, state: address.state, pincode: address.pincode, country: address.country, isDefault: address.isDefault });
+    setForm({ type: address.type, fullName: address.fullName, phone: address.phone, street: address.street, city: address.city, district: address.district ?? '', state: address.state, pincode: address.pincode, country: address.country, isDefault: address.isDefault });
     setEditingId(address.id); setShowForm(true);
   };
 
@@ -58,10 +72,19 @@ export default function Addresses() {
         <div className="grid sm:grid-cols-2 gap-4">
           <label className="text-sm font-medium">Full name<input required minLength={2} maxLength={100} value={form.fullName} onChange={(e) => set('fullName', e.target.value)} className={fieldClass} /></label>
           <label className="text-sm font-medium">Phone<input required minLength={10} maxLength={20} value={form.phone} onChange={(e) => set('phone', e.target.value)} className={fieldClass} /></label>
-          <label className="text-sm font-medium sm:col-span-2">Street address<input required minLength={5} maxLength={255} value={form.street} onChange={(e) => set('street', e.target.value)} className={fieldClass} /></label>
+          <label className="text-sm font-medium">
+            <span className="flex items-center justify-between">
+              <span>PIN code</span>
+              {pinLoading && <span className="inline-flex items-center gap-1 text-xs text-primary"><Loader2 className="w-3 h-3 animate-spin" /> Looking up…</span>}
+            </span>
+            <input required minLength={6} maxLength={6} inputMode="numeric" placeholder="e.g. 390001" value={form.pincode} onChange={(e) => set('pincode', e.target.value.replace(/\D/g, '').slice(0, 6))} className={fieldClass} />
+            {resolvedPin && !pinLoading && <span className="mt-1 block text-xs text-emerald-500">Auto-filled: {resolvedPin.city}, {resolvedPin.district}, {resolvedPin.state}</span>}
+            {pinError && !pinLoading && <span className="mt-1 block text-xs text-amber-500">{pinError}</span>}
+          </label>
           <label className="text-sm font-medium">City<input required value={form.city} onChange={(e) => set('city', e.target.value)} className={fieldClass} /></label>
+          <label className="text-sm font-medium">District<input value={form.district ?? ''} placeholder="Auto-filled from PIN" onChange={(e) => set('district', e.target.value)} className={fieldClass} /></label>
           <label className="text-sm font-medium">State<input required value={form.state} onChange={(e) => set('state', e.target.value)} className={fieldClass} /></label>
-          <label className="text-sm font-medium">PIN code<input required minLength={6} maxLength={10} value={form.pincode} onChange={(e) => set('pincode', e.target.value)} className={fieldClass} /></label>
+          <label className="text-sm font-medium sm:col-span-2">House / Building / Street &amp; Area<input required minLength={5} maxLength={255} placeholder="House/Flat No., Building Name, Street, Area" value={form.street} onChange={(e) => set('street', e.target.value)} className={fieldClass} /></label>
           <label className="text-sm font-medium">Country<input required value={form.country} onChange={(e) => set('country', e.target.value)} className={fieldClass} /></label>
           <label className="text-sm font-medium">Address type<select value={form.type} onChange={(e) => set('type', e.target.value as AddressForm['type'])} className={fieldClass}><option value="shipping">Shipping</option><option value="billing">Billing</option><option value="both">Shipping & billing</option></select></label>
           <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium"><input type="checkbox" checked={form.isDefault} onChange={(e) => set('isDefault', e.target.checked)} /> Use as default</label>

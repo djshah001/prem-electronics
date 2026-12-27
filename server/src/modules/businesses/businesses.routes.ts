@@ -5,7 +5,6 @@ import { businessesController } from './businesses.controller.js';
 
 const router = Router();
 router.use(authenticate);
-router.post('/gstin-lookup', asyncHandler(businessesController.lookup));
 router.get('/', asyncHandler(businessesController.list));
 router.post('/', asyncHandler(businessesController.create));
 router.patch('/:id', asyncHandler(businessesController.update));

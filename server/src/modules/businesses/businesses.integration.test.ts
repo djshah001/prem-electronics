@@ -4,35 +4,80 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db, pool } from '../../infrastructure/database/db.js';
 import { users } from '../../infrastructure/database/schema/index.js';
-import { businessesRepository } from './businesses.repository.js';
+import { createBusinessSchema } from './businesses.schema.js';
 import { businessesService } from './businesses.service.js';
 
-const billingAddress = { street: 'Test Street', city: 'Pune', state: 'Maharashtra', stateCode: '27', pincode: '411001', country: 'India', source: 'customer' as const };
+const validAddress = {
+  building: 'Unit 7, Shivakruti Complex',
+  street: 'Shivaji Road',
+  locality: 'Dandia Bazar',
+  city: 'Vadodara',
+  district: 'Vadodara',
+  state: 'Gujarat',
+  stateCode: '24',
+  pincode: '390001',
+  country: 'India',
+  source: 'customer' as const,
+};
 
-test('verification ownership is enforced while the same GSTIN remains account-scoped', async (t) => {
+test('manual offline GSTIN registration validates GSTIN, extracts state, and remains account-scoped', async (t) => {
   const suffix = randomUUID();
-  const created = await db.insert(users).values([
-    { name: 'Business A', email: `business-a-${suffix}@example.test`, passwordHash: 'not-a-real-password-hash', isVerified: true },
-    { name: 'Business B', email: `business-b-${suffix}@example.test`, passwordHash: 'not-a-real-password-hash', isVerified: true },
-  ]).returning();
+  const created = await db
+    .insert(users)
+    .values([
+      {
+        name: 'Business A',
+        email: `business-a-${suffix}@example.test`,
+        passwordHash: 'not-a-real-password-hash',
+        isVerified: true,
+      },
+      {
+        name: 'Business B',
+        email: `business-b-${suffix}@example.test`,
+        passwordHash: 'not-a-real-password-hash',
+        isVerified: true,
+      },
+    ])
+    .returning();
+
   t.after(async () => {
     await db.delete(users).where(eq(users.id, created[0].id));
     await db.delete(users).where(eq(users.id, created[1].id));
     await pool.end();
   });
 
-  const checkedAt = new Date();
-  const expiresAt = new Date(Date.now() + 60_000);
-  const base = { gstin: '27AAPFU0939F1ZV', provider: 'fixture', registrationStatus: 'active', legalName: 'TEST REGISTRATION', stateCode: '27', stateName: 'Maharashtra', checkedAt, expiresAt };
-  const verificationA = await businessesRepository.createVerification({ ...base, userId: created[0].id });
-  const verificationB = await businessesRepository.createVerification({ ...base, userId: created[1].id });
-
-  await assert.rejects(
-    businessesService.create(created[1].id, { verificationId: verificationA.id, billingAddress, isDefault: true }),
-    (error: any) => error?.statusCode === 404
+  // Invalid GSTIN must be rejected by backend schema & service
+  assert.throws(() =>
+    createBusinessSchema.parse({
+      gstin: '24AAFPI9545M1ZA', // bad checksum
+      legalName: 'Bad GST Business',
+      tradeName: 'Bad GST',
+      taxpayerType: 'Proprietorship',
+      registeredAddress: validAddress,
+    }),
   );
-  const profileA = await businessesService.create(created[0].id, { verificationId: verificationA.id, billingAddress, isDefault: true });
-  const profileB = await businessesService.create(created[1].id, { verificationId: verificationB.id, billingAddress, isDefault: true });
+
+  // Lowercase + whitespace GSTIN normalized and state extracted offline
+  const parsedInput = createBusinessSchema.parse({
+    gstin: ' 24aafpi9545m1zb ',
+    legalName: 'Prem Electronics Hardware',
+    tradeName: 'Prem Electronics',
+    taxpayerType: 'Partnership',
+    registeredAddress: { ...validAddress, state: 'Gujarat', stateCode: '24' },
+    isDefault: true,
+  });
+
+  const profileA = await businessesService.create(created[0].id, parsedInput);
+  assert.equal(profileA.gstin, '24AAFPI9545M1ZB');
+  assert.equal(profileA.registrationStateCode, '24');
+  assert.equal(profileA.registrationStateName, 'Gujarat');
+  assert.equal(profileA.legalName, 'Prem Electronics Hardware');
+  assert.equal(profileA.tradeName, 'Prem Electronics');
+  assert.equal(profileA.taxpayerType, 'Partnership');
+  assert.equal(profileA.registeredAddress?.building, 'Unit 7, Shivakruti Complex');
+  assert.equal(profileA.registeredAddress?.district, 'Vadodara');
+
+  const profileB = await businessesService.create(created[1].id, parsedInput);
   assert.equal(profileA.gstin, profileB.gstin);
   assert.notEqual(profileA.userId, profileB.userId);
 });

@@ -58,7 +58,17 @@ export const useCart = () => {
   const addToCart = (
     product: CartProduct,
     quantity = 1,
-    variant?: { id: string; price: string; salePrice?: string | null; stockQuantity: number; sku: string; optionCombinationKey?: string; image?: string | null }
+    variant?: {
+      id: string;
+      price: string;
+      salePrice?: string | null;
+      stockQuantity: number;
+      sku: string;
+      optionCombinationKey?: string;
+      image?: string | null;
+      variantLabel?: string | null;
+      variantOptions?: Array<{ name: string; value: string }>;
+    }
   ) => {
     const isAvailable = variant ? (variant.stockQuantity > 0) : (product.isActive && product.stock > 0);
     const availableStock = variant ? variant.stockQuantity : product.stock;
@@ -71,6 +81,8 @@ export const useCart = () => {
       toast.error(`Only ${availableStock} units available.`);
       return;
     }
+
+    const displaySuffix = variant?.variantLabel ? ` (${variant.variantLabel})` : '';
 
     if (!user) {
       const targetKey = variant?.id ?? product.id;
@@ -86,7 +98,15 @@ export const useCart = () => {
         if (current) {
           return prev.map((item) =>
             (item.variantId ?? item.productId) === targetKey
-              ? { ...item, quantity: Math.min(item.quantity + quantity, availableStock, 99), stock: availableStock }
+              ? {
+                  ...item,
+                  quantity: Math.min(item.quantity + quantity, availableStock, 99),
+                  stock: availableStock,
+                  sku: variant?.sku ?? item.sku,
+                  optionCombinationKey: variant?.optionCombinationKey ?? item.optionCombinationKey,
+                  variantLabel: variant?.variantLabel ?? item.variantLabel,
+                  variantOptions: variant?.variantOptions ?? item.variantOptions,
+                }
               : item
           );
         }
@@ -100,11 +120,15 @@ export const useCart = () => {
           quantity: Math.min(quantity, availableStock, 99),
           slug: product.slug,
           stock: availableStock,
+          sku: variant?.sku,
+          optionCombinationKey: variant?.optionCombinationKey,
+          variantLabel: variant?.variantLabel ?? undefined,
+          variantOptions: variant?.variantOptions,
         };
         return [...prev, newItem];
       });
 
-      toast.success(`${product.title} added to cart!`, {
+      toast.success(`${product.title}${displaySuffix} added to cart!`, {
         action: { label: 'View Cart', onClick: () => setCartOpen(true) },
       });
       return;
@@ -114,7 +138,7 @@ export const useCart = () => {
       { productId: product.id, variantId: variant?.id, quantity },
       {
         onSuccess: () => {
-          toast.success(`${product.title} added to cart!`, {
+          toast.success(`${product.title}${displaySuffix} added to cart!`, {
             action: { label: 'View Cart', onClick: () => setCartOpen(true) },
           });
         },

@@ -172,18 +172,6 @@ const envSchema = z.object({
     (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
     z.string().regex(/^\d{2}$/).default("24"),
   ),
-  GST_PROVIDER: z
-    .enum(["unconfigured", "fixture", "cleartax"])
-    .default("unconfigured"),
-  GST_PROVIDER_BASE_URL: z.string().url().optional(),
-  GST_PROVIDER_AUTH_TOKEN: z.string().optional(),
-  GST_PROVIDER_TAXABLE_ENTITY_ID: z.string().optional(),
-  GST_LOOKUP_TIMEOUT_MS: z.string().transform(Number).default("8000"),
-  GST_VERIFICATION_TTL_HOURS: z.string().transform(Number).default("24"),
-  ALLOW_GST_FIXTURES: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((value) => value === "true"),
   /** Configured merchant details for invoices. Legal fields intentionally have no fabricated defaults. */
   MERCHANT_NAME: z.string().default("Prem Electronics"),
   MERCHANT_GSTIN: z.string().optional(),
@@ -231,11 +219,6 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
-
-if (env.NODE_ENV === "production" && env.GST_PROVIDER === "fixture") {
-  console.error("GST_PROVIDER=fixture is forbidden in production.");
-  process.exit(1);
-}
 
 if (env.NODE_ENV === "production" && env.OTP_PROVIDER === "fake") {
   console.error("OTP_PROVIDER=fake is forbidden in production.");

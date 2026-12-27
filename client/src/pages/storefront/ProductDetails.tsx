@@ -33,6 +33,7 @@ import { userAtom } from "../../store/userAtom";
 import { clsx } from "clsx";
 import { toast } from "sonner";
 import { SEO } from "../../components/shared/SEO";
+import { buildSelectedVariantOptions, formatVariantOptionsLabel } from "../../lib/variant";
 
 const formatPrice = (p: string | number) =>
   new Intl.NumberFormat("en-IN", {
@@ -487,7 +488,20 @@ export default function ProductDetails() {
 
   const handleAddToCart = () => {
     if (!product) return;
-    addToCart(product, quantity, selectedVariant);
+    if (!selectedVariant) {
+      addToCart(product, quantity);
+      return;
+    }
+    const variantOptions = buildSelectedVariantOptions(options, selectedVariant);
+    const variantLabel = formatVariantOptionsLabel(
+      variantOptions,
+      selectedVariant.optionCombinationKey,
+    );
+    addToCart(product, quantity, {
+      ...selectedVariant,
+      variantOptions,
+      variantLabel,
+    });
   };
 
   const handleToggleWishlist = () => {

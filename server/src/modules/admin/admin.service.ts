@@ -503,6 +503,43 @@ export const adminService = {
       db.select().from(orders).where(whereClause).orderBy(orderClause).limit(limit).offset(offset),
       db.select({ count: sql<number>`count(*)` }).from(orders).where(whereClause),
     ]);
-    return { data, total: Number(total[0].count) };
+
+    const orderIds = data.map((o) => o.id);
+    const itemsByOrderId = new Map<string, Array<{
+      id: string;
+      orderId: string;
+      productTitle: string | null;
+      quantity: number;
+      skuSnapshot: string | null;
+      variantSnapshot: Record<string, unknown> | null;
+    }>>();
+
+    if (orderIds.length > 0) {
+      const orderItemRows = await db
+        .select({
+          id: orderItems.id,
+          orderId: orderItems.orderId,
+          productTitle: orderItems.productTitle,
+          quantity: orderItems.quantity,
+          skuSnapshot: orderItems.skuSnapshot,
+          variantSnapshot: orderItems.variantSnapshot,
+        })
+        .from(orderItems)
+        .where(inArray(orderItems.orderId, orderIds));
+
+      for (const row of orderItemRows) {
+        const list = itemsByOrderId.get(row.orderId) ?? [];
+        list.push(row);
+        itemsByOrderId.set(row.orderId, list);
+      }
+    }
+
+    return {
+      data: data.map((order) => ({
+        ...order,
+        items: itemsByOrderId.get(order.id) ?? [],
+      })),
+      total: Number(total[0].count),
+    };
   },
 };

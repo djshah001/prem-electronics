@@ -8,6 +8,7 @@ import { env } from '../../config/env.js';
 import { calculateGstPricing } from '../pricing/gstPricing.js';
 import { MAX_CHECKOUT_AMOUNT_INR, isCheckoutPaymentLimitExceeded } from '../pricing/paymentLimit.js';
 import { indiaStateCode } from '../pricing/stateCodes.js';
+import { formatSelectedVariantLabel } from '../../core/utils/variantDisplay.js';
 
 /** Pricing rules — configurable via environment. Defaults: 18% GST, ₹99 shipping, free >₹999 */
 const SHIPPING_THRESHOLD = env.SHIPPING_FREE_THRESHOLD;
@@ -112,10 +113,19 @@ export const cartService = {
           availableStock = variant.stockQuantity;
           variantImage = variant.image ?? null;
           resolvedVariantId = variant.id;
+          const selectedOptions = variantsData.options
+            .map((opt) => {
+              const matchedVal = opt.values.find((val) => variant.optionValues?.includes(val.id));
+              return matchedVal ? { name: opt.name, value: matchedVal.label } : null;
+            })
+            .filter((entry): entry is { name: string; value: string } => Boolean(entry));
+          const variantLabel = formatSelectedVariantLabel(selectedOptions, variant.optionCombinationKey);
           variantInfo = {
             variantId: variant.id,
             sku: variant.sku,
             optionCombinationKey: variant.optionCombinationKey,
+            ...(variantLabel ? { variantLabel } : {}),
+            ...(selectedOptions.length > 0 ? { selectedOptions } : {}),
           };
         }
 

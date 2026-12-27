@@ -14,6 +14,7 @@ import { DataTable, dataTableFeatures } from '../../components/ui/DataTable';
 import { Link } from 'react-router-dom';
 import { useDebounce } from '../../hooks/useDebounce';
 import { ModuleStatsCards } from '../../components/shared/ModuleStatsCards';
+import { resolveItemVariantLabel } from '../../lib/variant';
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-500/20 text-amber-400',
@@ -68,6 +69,34 @@ function OrderDetailPanel({ order, onClose }: OrderDetailPanelProps) {
               {order.status}
             </span>
           </div>
+
+          {/* Purchased Items & Variants */}
+          {order.items && order.items.length > 0 && (
+            <div className="rounded-xl bg-background border border-border p-4 space-y-2.5">
+              <p className="text-xs text-muted-foreground">Items ({order.items.length})</p>
+              <div className="space-y-2">
+                {order.items.map((item) => {
+                  const variantLabel = resolveItemVariantLabel(item);
+                  return (
+                    <div key={item.id} className="text-xs border-b border-border/60 pb-2 last:border-b-0 last:pb-0">
+                      <p className="font-medium text-foreground">{item.productTitle ?? 'Product'}</p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        {variantLabel && (
+                          <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">
+                            {variantLabel}
+                          </span>
+                        )}
+                        <span className="text-muted-foreground">Qty: {item.quantity}</span>
+                        {item.skuSnapshot && (
+                          <span className="font-mono text-muted-foreground">· SKU: {item.skuSnapshot}</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Shipping Address */}
           {order.shippingAddress && (
@@ -224,6 +253,37 @@ export default function OrderManager() {
         </button>
       ),
       cell: ({ row }) => <span className="text-muted-foreground text-xs">{new Date(row.original.createdAt).toLocaleDateString('en-IN')}</span>,
+    },
+    {
+      id: 'itemsSummary',
+      header: 'Items & Variants',
+      cell: ({ row }) => {
+        const items = row.original.items ?? [];
+        if (items.length === 0) return <span className="text-xs text-muted-foreground">—</span>;
+        return (
+          <div className="space-y-1 max-w-[260px]">
+            {items.slice(0, 2).map((item) => {
+              const variantLabel = resolveItemVariantLabel(item);
+              return (
+                <div key={item.id} className="text-xs leading-snug">
+                  <span className="font-medium text-foreground line-clamp-1">{item.productTitle ?? 'Product'}</span>
+                  <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                    {variantLabel && (
+                      <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-semibold">
+                        {variantLabel}
+                      </span>
+                    )}
+                    <span className="text-[11px] text-muted-foreground">× {item.quantity}</span>
+                  </div>
+                </div>
+              );
+            })}
+            {items.length > 2 && (
+              <span className="text-[11px] text-muted-foreground">+{items.length - 2} more item(s)</span>
+            )}
+          </div>
+        );
+      },
     },
     {
       accessorKey: 'total',

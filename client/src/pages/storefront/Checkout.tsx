@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Shield, Tag, Truck, ChevronRight, Building2, AlertTriangle, ShoppingBag, Mail } from 'lucide-react';
+import { Shield, Tag, Truck, ChevronRight, Building2, AlertTriangle, ShoppingBag, Mail, Loader2 } from 'lucide-react';
 import { api } from '../../api/axiosClient';
 import { useCart } from '../../hooks/useCart';
+import { usePincodeLookup } from '../../hooks/usePincodeLookup';
+import { resolveItemVariantLabel } from '../../lib/variant';
 import { useAtom, useSetAtom } from 'jotai';
 import { userAtom } from '../../store/userAtom';
 import { cartDrawerOpenAtom } from '../../store/cartAtom';
@@ -45,6 +47,7 @@ export default function Checkout() {
     phone: user?.phone ?? '',
     street: '',
     city: '',
+    district: '',
     state: '',
     pincode: '',
     country: 'India',
@@ -93,6 +96,19 @@ export default function Checkout() {
   const activeShippingState = (
     useNewAddress || !selectedAddressId ? newAddress.state : (selectedSavedAddress?.state ?? '')
   ).trim();
+
+  const { loading: pinLoading, error: pinError, resolvedPin } = usePincodeLookup(newAddress.pincode, {
+    enabled: useNewAddress || addresses.length === 0,
+    onResolved: (loc) => {
+      setNewAddress((prev) => ({
+        ...prev,
+        city: loc.city || prev.city,
+        district: loc.district || prev.district,
+        state: loc.state || prev.state,
+        country: loc.country || prev.country,
+      }));
+    },
+  });
 
   // Cart validation
   const validateMutation = useMutation({
@@ -178,7 +194,7 @@ export default function Checkout() {
       return;
     }
     if (purchaseType === 'company' && !selectedBusinessId) {
-      toast.error('Select or add a verified business profile.');
+      toast.error('Select or add a business profile.');
       return;
     }
     if (purchaseType === 'company' && !authorizedRepresentative) {
@@ -394,13 +410,13 @@ export default function Checkout() {
             <h2 className="text-lg font-bold font-['Outfit'] mb-4">Purchase type</h2>
             <div className="grid sm:grid-cols-2 gap-3">
               <button type="button" onClick={() => setPurchaseType('personal')} className={clsx('text-left p-4 rounded-xl border', purchaseType === 'personal' ? 'border-primary bg-primary/5' : 'border-border')}><span className="font-semibold block">Personal purchase</span><span className="text-xs text-muted-foreground">No GSTIN required</span></button>
-              <button type="button" onClick={() => setPurchaseType('company')} className={clsx('text-left p-4 rounded-xl border', purchaseType === 'company' ? 'border-primary bg-primary/5' : 'border-border')}><span className="font-semibold flex items-center gap-2"><Building2 className="w-4 h-4" /> Company purchase</span><span className="text-xs text-muted-foreground">Invoice to a verified GST registration</span></button>
+              <button type="button" onClick={() => setPurchaseType('company')} className={clsx('text-left p-4 rounded-xl border', purchaseType === 'company' ? 'border-primary bg-primary/5' : 'border-border')}><span className="font-semibold flex items-center gap-2"><Building2 className="w-4 h-4" /> Company purchase</span><span className="text-xs text-muted-foreground">Invoice using business GST details</span></button>
             </div>
             {purchaseType === 'company' && <div className="mt-4 space-y-3">
               {businesses.map((business) => <label key={business.id} className={clsx('block p-4 rounded-xl border cursor-pointer', selectedBusinessId === business.id ? 'border-primary bg-primary/5' : 'border-border')}>
                 <div className="flex gap-3"><input type="radio" name="business" checked={selectedBusinessId === business.id} onChange={() => setSelectedBusinessId(business.id)} /><div><p className="font-semibold text-sm">{business.nickname || business.tradeName || business.legalName}</p><p className="text-xs text-muted-foreground">{business.legalName} · <span className="font-mono">{business.gstin}</span></p><p className="text-xs text-muted-foreground mt-1">Bill to: {business.billingAddress.city}, {business.billingAddress.state} – {business.billingAddress.pincode}</p></div></div>
               </label>)}
-              <button type="button" onClick={() => setShowBusinessForm((value) => !value)} className="text-sm text-primary font-medium">+ Fetch and save another GSTIN</button>
+              <button type="button" onClick={() => setShowBusinessForm((value) => !value)} className="text-sm text-primary font-medium">+ Add another GST business profile</button>
               {showBusinessForm && <div className="rounded-xl border border-border p-4"><BusinessProfileForm onSaved={(profile) => { setSelectedBusinessId(profile.id); setShowBusinessForm(false); }} /></div>}
               <input value={purchaseOrderReference} onChange={(e) => setPurchaseOrderReference(e.target.value)} placeholder="Purchase order / reference (optional)" className="w-full px-3 py-2.5 bg-background border border-border rounded-xl text-sm" />
               <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={authorizedRepresentative} onChange={(e) => setAuthorizedRepresentative(e.target.checked)} className="mt-1" /><span>I confirm the business and billing details and acknowledge that I am authorized to purchase on its behalf.</span></label>
@@ -441,21 +457,96 @@ export default function Checkout() {
 
             {(useNewAddress || addresses.length === 0) && (
               <div className="grid grid-cols-2 gap-3">
-                {[
-                  { key: 'fullName', label: 'Full Name', span: 2 },
-                  { key: 'phone', label: 'Phone Number', span: 1 },
-                  { key: 'pincode', label: 'Pincode', span: 1 },
-                  { key: 'street', label: 'Street Address', span: 2 },
-                  { key: 'city', label: 'City', span: 1 },
-                  { key: 'state', label: 'State', span: 1 },
-                ].map(({ key, label, span }) => (
-                  <div key={key} className={span === 2 ? 'col-span-2' : 'col-span-1'}>
-                    <label className="block text-xs font-medium text-muted-foreground mb-1">{label}</label>
-                    <input type="text" value={newAddress[key as keyof typeof newAddress]}
-                      onChange={(e) => setNewAddress({ ...newAddress, [key]: e.target.value })}
-                      className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50" />
-                  </div>
-                ))}
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">Full Name</label>
+                  <input
+                    type="text"
+                    value={newAddress.fullName}
+                    onChange={(e) => setNewAddress({ ...newAddress, fullName: e.target.value })}
+                    className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">Phone Number</label>
+                  <input
+                    type="text"
+                    value={newAddress.phone}
+                    onChange={(e) => setNewAddress({ ...newAddress, phone: e.target.value })}
+                    className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="flex items-center justify-between text-xs font-medium text-muted-foreground mb-1">
+                    <span>PIN Code</span>
+                    {pinLoading && (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-primary">
+                        <Loader2 className="w-3 h-3 animate-spin" /> Looking up…
+                      </span>
+                    )}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="6-digit Indian PIN (e.g. 390001)"
+                    value={newAddress.pincode}
+                    onChange={(e) =>
+                      setNewAddress({
+                        ...newAddress,
+                        pincode: e.target.value.replace(/\D/g, '').slice(0, 6),
+                      })
+                    }
+                    className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                  {resolvedPin && !pinLoading && (
+                    <p className="mt-1 text-[11px] text-emerald-500">
+                      Auto-filled: {resolvedPin.city}, {resolvedPin.district}, {resolvedPin.state}
+                    </p>
+                  )}
+                  {pinError && !pinLoading && (
+                    <p className="mt-1 text-[11px] text-amber-500">{pinError}</p>
+                  )}
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">City</label>
+                  <input
+                    type="text"
+                    value={newAddress.city}
+                    onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
+                    className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                </div>
+                <div className="col-span-1">
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">District</label>
+                  <input
+                    type="text"
+                    placeholder="Auto-filled from PIN"
+                    value={newAddress.district}
+                    onChange={(e) => setNewAddress({ ...newAddress, district: e.target.value })}
+                    className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                </div>
+                <div className="col-span-1">
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">State</label>
+                  <input
+                    type="text"
+                    value={newAddress.state}
+                    onChange={(e) => setNewAddress({ ...newAddress, state: e.target.value })}
+                    className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">
+                    House No., Building Name, Street &amp; Area
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="House/Flat No., Building, Street, Locality / Area"
+                    value={newAddress.street}
+                    onChange={(e) => setNewAddress({ ...newAddress, street: e.target.value })}
+                    className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                </div>
                 <label className="col-span-2 flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={saveNewAddress} onChange={(event) => setSaveNewAddress(event.target.checked)} /> Save this address to my account</label>
               </div>
             )}
@@ -485,20 +576,28 @@ export default function Checkout() {
             <h2 className="text-lg font-bold font-['Outfit'] mb-4">Order Summary</h2>
 
             <div className="space-y-3 mb-4">
-              {cartItems.map((item) => (
-                <div key={item.variantId ?? item.productId} className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-lg overflow-hidden bg-muted flex-shrink-0">
-                    {item.image && <img src={item.image} alt={item.title} className="w-full h-full object-cover" />}
+              {cartItems.map((item) => {
+                const variantLabel = resolveItemVariantLabel(item);
+                return (
+                  <div key={item.variantId ?? item.productId} className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-lg overflow-hidden bg-muted flex-shrink-0">
+                      {item.image && <img src={item.image} alt={item.title} className="w-full h-full object-cover" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-medium text-foreground line-clamp-1">{item.title}</p>
+                      {variantLabel && (
+                        <p className="mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[11px] font-semibold">
+                          {variantLabel}
+                        </p>
+                      )}
+                      <p className="text-xs text-muted-foreground mt-0.5">Qty: {item.quantity}</p>
+                    </div>
+                    <p className="text-sm font-semibold">
+                      {formatPrice(Number(item.salePrice ?? item.price) * item.quantity)}
+                    </p>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-medium text-foreground line-clamp-1">{item.title}</p>
-                    <p className="text-xs text-muted-foreground">Qty: {item.quantity}</p>
-                  </div>
-                  <p className="text-sm font-semibold">
-                    {formatPrice(Number(item.salePrice ?? item.price) * item.quantity)}
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="mb-4 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs text-foreground">

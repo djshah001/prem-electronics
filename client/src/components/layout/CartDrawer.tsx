@@ -7,6 +7,7 @@ import { cartDrawerOpenAtom } from "../../store/cartAtom";
 import { userAtom } from "../../store/userAtom";
 import { useCart } from "../../hooks/useCart";
 import { getProductThumbnailUrl } from "../../lib/image";
+import { resolveItemVariantLabel } from "../../lib/variant";
 
 export const CartDrawer = () => {
   const [open, setOpen] = useAtom(cartDrawerOpenAtom);
@@ -106,6 +107,14 @@ export const CartDrawer = () => {
                         <p className="text-sm font-medium text-zinc-900 line-clamp-2">
                           {item.title}
                         </p>
+                        {(() => {
+                          const variantText = resolveItemVariantLabel(item);
+                          return variantText ? (
+                            <p className="mt-1 inline-flex items-center px-2 py-0.5 rounded-md bg-zinc-100 border border-zinc-200 text-[11px] font-semibold text-zinc-700">
+                              {variantText}
+                            </p>
+                          ) : null;
+                        })()}
                         <div className="flex items-center gap-2 mt-1">
                           {item.salePrice && (
                             <span className="text-xs text-zinc-400 line-through">

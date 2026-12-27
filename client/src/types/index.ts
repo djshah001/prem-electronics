@@ -21,6 +21,7 @@ export interface Address {
   phone: string;
   street: string;
   city: string;
+  district?: string;
   state: string;
   pincode: string;
   country: string;
@@ -38,23 +39,6 @@ export interface BusinessAddress {
   pincode: string;
   country: string;
   source: 'provider' | 'customer';
-}
-
-export interface GstVerification {
-  id: string;
-  gstin: string;
-  provider: string;
-  registrationStatus: 'active' | 'inactive' | 'cancelled' | 'suspended' | 'unknown';
-  legalName: string;
-  tradeName?: string;
-  taxpayerType?: string;
-  stateCode: string;
-  stateName: string;
-  principalAddress?: BusinessAddress;
-  additionalAddresses: BusinessAddress[];
-  checkedAt: string;
-  expiresAt: string;
-  cached: boolean;
 }
 
 export interface BusinessProfile {
@@ -224,6 +208,10 @@ export interface CartItem {
   slug: string;
   stock?: number;
   variantId?: string;
+  sku?: string;
+  optionCombinationKey?: string | null;
+  variantLabel?: string | null;
+  variantOptions?: Array<{ name: string; value: string }>;
   variantSnapshot?: Record<string, unknown>;
 }
 
