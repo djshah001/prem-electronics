@@ -16,6 +16,7 @@ import {
 } from './schema/index.js';
 import logger from '../../core/logger/logger.js';
 import { eq } from 'drizzle-orm';
+import { consolidateSplitVariants } from './variantAuditConsolidator.js';
 
 /** Convert flat Record<string,string> attribute objects to the canonical {name,value}[] schema format. */
 const toAttrs = (obj: Record<string, string>): Array<{ name: string; value: string }> =>
@@ -2973,6 +2974,16 @@ async function appendBrandProducts() {
       throw new Error(`Missing category for slug "${item.categorySlug}" on product "${item.sku}"`);
     }
 
+    const [existingVar] = await db
+      .select({ id: productVariants.id })
+      .from(productVariants)
+      .where(eq(productVariants.sku, item.sku))
+      .limit(1);
+    if (existingVar) {
+      skippedCount++;
+      continue;
+    }
+
     const { categorySlug: _categorySlug, ...productData } = item;
 
     const [insertedProduct] = await db
@@ -3013,8 +3024,9 @@ async function appendBrandProducts() {
     }
   }
 
+  const consolidation = await consolidateSplitVariants(db, 'append-brands');
   logger.info(
-    `✅ Append seed finished: ${insertedCount} new products inserted, ${skippedCount} skipped (already existed).`
+    `✅ Append seed finished: ${insertedCount} new products inserted, ${skippedCount} skipped (already existed). Consolidated variant groups: ${consolidation.groupsConsolidated}.`
   );
 }
 

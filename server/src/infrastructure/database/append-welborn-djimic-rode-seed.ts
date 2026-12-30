@@ -12,6 +12,7 @@ import { eq } from 'drizzle-orm';
 import logger from '../../core/logger/logger.js';
 import { db, pool } from './db.js';
 import { categories, products, productVariants } from './schema/index.js';
+import { consolidateSplitVariants } from './variantAuditConsolidator.js';
 
 const toAttrs = (obj: Record<string, string>): Array<{ name: string; value: string }> =>
   Object.entries(obj).map(([name, value]) => ({ name, value: String(value) }));
@@ -1229,6 +1230,16 @@ async function seedWelbornDjiMicRode() {
       throw new Error(`Missing category for slug "${item.categorySlug}" on product "${item.sku}"`);
     }
 
+    const [existingVar] = await db
+      .select({ id: productVariants.id })
+      .from(productVariants)
+      .where(eq(productVariants.sku, item.sku))
+      .limit(1);
+    if (existingVar) {
+      skippedCount++;
+      continue;
+    }
+
     const { categorySlug: _categorySlug, ...productData } = item;
 
     const [insertedProduct] = await db
@@ -1269,8 +1280,9 @@ async function seedWelbornDjiMicRode() {
     }
   }
 
+  const consolidation = await consolidateSplitVariants(db, 'append-welborn-djimic-rode');
   logger.info(
-    `✅ Standalone seed finished: ${insertedCount} new products inserted, ${skippedCount} skipped (already existed).`,
+    `✅ Standalone seed finished: ${insertedCount} new products inserted, ${skippedCount} skipped (already existed). Consolidated variant groups: ${consolidation.groupsConsolidated}.`,
   );
 }
 

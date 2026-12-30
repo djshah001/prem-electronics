@@ -12,6 +12,7 @@ import {
 } from './schema/index.js';
 import logger from '../../core/logger/logger.js';
 import { eq } from 'drizzle-orm';
+import { consolidateSplitVariants } from './variantAuditConsolidator.js';
 
 /** Convert flat Record<string,string> attribute objects to the canonical {name,value}[] schema format. */
 const toAttrs = (obj: Record<string, string>): Array<{ name: string; value: string }> =>
@@ -5566,7 +5567,10 @@ async function seed() {
     }
   }
 
-  logger.info(`✅ Successfully seeded ${insertedCount} products across ${subCategoriesData.length} subcategories!`);
+  const consolidation = await consolidateSplitVariants(db, 'seed');
+  logger.info(
+    `✅ Successfully seeded ${insertedCount} products across ${subCategoriesData.length} subcategories (consolidated ${consolidation.groupsConsolidated} variable product families)!`
+  );
 }
 
 seed()
