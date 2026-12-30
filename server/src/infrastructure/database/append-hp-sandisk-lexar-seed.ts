@@ -20,6 +20,7 @@ import { eq } from 'drizzle-orm';
 import logger from '../../core/logger/logger.js';
 import { db, pool } from './db.js';
 import { categories, products, productVariants } from './schema/index.js';
+import { consolidateSplitVariants } from './variantAuditConsolidator.js';
 
 const toAttrs = (obj: Record<string, string>): Array<{ name: string; value: string }> =>
   Object.entries(obj).map(([name, value]) => ({ name, value: String(value) }));
@@ -1975,6 +1976,16 @@ async function seedHpSandiskLexar() {
       throw new Error(`Missing category for slug "${item.categorySlug}" on product "${item.sku}"`);
     }
 
+    const [existingVar] = await db
+      .select({ id: productVariants.id })
+      .from(productVariants)
+      .where(eq(productVariants.sku, item.sku))
+      .limit(1);
+    if (existingVar) {
+      skippedCount++;
+      continue;
+    }
+
     const { categorySlug: _categorySlug, ...productData } = item;
 
     const [insertedProduct] = await db
@@ -2015,8 +2026,9 @@ async function seedHpSandiskLexar() {
     }
   }
 
+  const consolidation = await consolidateSplitVariants(db, 'append-hp-sandisk-lexar');
   logger.info(
-    `✅ Standalone HP/SanDisk/Lexar seed finished: ${insertedCount} new products inserted, ${skippedCount} skipped (already existed). Total defined: ${rawProducts.length}.`,
+    `✅ Standalone HP/SanDisk/Lexar seed finished: ${insertedCount} new products inserted, ${skippedCount} skipped (already existed). Total raw SKUs: ${rawProducts.length}; consolidated groups: ${consolidation.groupsConsolidated}, merged duplicate rows: ${consolidation.childrenMerged}.`,
   );
 }
 
