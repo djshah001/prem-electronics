@@ -5,6 +5,7 @@
  * with proper `product_options`, `product_option_values`, `product_variants`, and
  * `variant_option_values` records.
  */
+import { pathToFileURL } from 'node:url';
 import { eq, and, inArray, ne } from 'drizzle-orm';
 import type { DB } from './db.js';
 import {
@@ -1183,4 +1184,29 @@ export async function consolidateSplitVariants(
   );
 
   return { groupsConsolidated, groupsAlreadyConsolidated, childrenMerged };
+}
+
+const isDirectExecution =
+  typeof process.argv[1] === 'string' &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectExecution) {
+  (async () => {
+    const { db, pool } = await import('./db.js');
+    try {
+      const argScope = process.argv[2] as
+        | 'seed'
+        | 'append-brands'
+        | 'append-welborn-djimic-rode'
+        | 'append-hp-sandisk-lexar'
+        | undefined;
+      await consolidateSplitVariants(db, argScope);
+      await pool.end();
+      process.exit(0);
+    } catch (error) {
+      logger.error('❌ Standalone variant audit consolidator failed:', error);
+      await pool.end().catch(() => undefined);
+      process.exit(1);
+    }
+  })();
 }
